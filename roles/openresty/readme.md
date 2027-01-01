@@ -17,7 +17,7 @@ ansible-galaxy collection install community.docker
 宿主机数据目录默认为 `/data/container/<openresty_container_name>`（容器名默认为 `openresty`，即 `/data/container/openresty`），其中：
 
 - `docker-compose.yml`：由角色模板渲染生成；
-- `websites/`：以只读方式挂载到容器内 `/usr/local/openresty/nginx/websites`，由镜像 `nginx.conf` 通过 `include /usr/local/openresty/nginx/websites/*/conf.d/*.nginx.conf;` 加载站点配置；
+- `websites/`：以**可读写**方式挂载到容器内 `/usr/local/openresty/nginx/websites`，由镜像 `nginx.conf` 通过 `include /usr/local/openresty/nginx/websites/*/conf.d/*.nginx.conf;` 加载站点配置。可读写是为了支持 website 实例执行 Lua 脚本、写入访问/错误日志等场景；宿主机上对应目录与文件的属主/权限仍需允许容器内 OpenResty 进程写入；
 - 角色默认创建 `websites/default_server/conf.d/default_server.nginx.conf`（`install` 时已存在则不覆盖，`update` 时覆盖）：443 端口 `ssl_reject_handshake on` 拒绝 TLS 握手、不暴露证书，80 端口返回 `{"client_ip":"$remote_addr"}`。该默认站点含 IPv6 `listen [::]:...`，需要宿主机与容器支持 IPv6（或在自定义配置中按需调整）。
 
 默认端口映射：宿主机 `80 → 80`、`443 → 443`、`9980 → 9980`（VTS `/metrics`）。
@@ -60,6 +60,38 @@ ansible-galaxy collection install community.docker
 | `delete` | `docker compose down` 并删除 `openresty_data_dir` 全部数据 | 删除 fact 文件 |
 
 仅在业务任务成功后提交或删除 fact；`remove` 后再次 `install` 会正常重新安装。仅在 `install` 时校验已有 fact，存在但 `action` 非法时报错。
+
+## Handlers（供其它 playbook 使用）
+
+`handlers/main.yml` 提供 handler `Restart openresty container`，通过 `tasks/restart.yml` 调用 `community.docker.docker_compose_v2`（`state: restarted`，等价于 `docker compose restart`）：只重启现有容器、不重建、不拉取镜像，重启后会重新加载 `websites/` 下全部站点配置。该任务自带 `openresty_data_dir` / `openresty_project_name` 的回退默认值，也可被其它 playbook 直接 `include_tasks`。
+
+其它 playbook 新增/修改 website 实例后触发重启：
+
+```yaml
+---
+- name: Deploy example website instance
+  hosts: sim-2
+  gather_facts: true
+  validate_argspec: true
+  vars:
+    ap_action: install
+    openresty_fact_name: loadbalancer
+  roles:
+    - role: openresty
+  tasks:
+    - name: Add website config
+      ansible.builtin.copy:
+        src: example.nginx.conf
+        dest: "{{ openresty_data_dir }}/websites/example/conf.d/example.nginx.conf"
+        mode: "0644"
+      notify: Restart openresty container
+```
+
+约定：
+
+- 触发该 handler 的 play 需加载 `openresty` role，以获得 handler 定义及 `openresty_data_dir` / `openresty_project_name` 等变量，并满足角色参数要求（`openresty_fact_name` 必填、`ap_action` 有效）。已部署主机传 `ap_action: install` 会由 fact 短路，仅注册 handler、不执行部署任务；若同一 play 自定义了 `openresty_container_name` / `openresty_data_dir` / `openresty_project_name`，需与已部署实例保持一致。
+- handler 默认在 play 结束时执行，多个任务 notify 同一 handler 只执行一次；需要立即生效时在任务后加 `- ansible.builtin.meta: flush_handlers`。
+- 通过 handler 重启不会修改本角色的 fact `action`；如需记录 openresty 角色级的 `update` 动作，另行执行本角色的 `ap_action: update`。
 
 ## 使用示例
 

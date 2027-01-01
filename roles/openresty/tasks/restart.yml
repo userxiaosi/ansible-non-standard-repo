@@ -1,0 +1,11 @@
+---
+- name: Resolve openresty restart target
+  ansible.builtin.set_fact:
+    openresty_restart_data_dir: "{{ openresty_data_dir | default('/data/container/' ~ (openresty_container_name | default('openresty'))) }}"
+    openresty_restart_project_name: "{{ openresty_project_name | default(openresty_container_name | default('openresty')) }}"
+
+- name: Restart openresty compose project
+  community.docker.docker_compose_v2:
+    project_src: "{{ openresty_restart_data_dir }}"
+    project_name: "{{ openresty_restart_project_name }}"
+    state: restarted

@@ -1,9 +1,9 @@
 ---
-- name: Resolve current openresty fact
+- name: Resolve current fact {{ openresty_fact_name }}
   ansible.builtin.set_fact:
     openresty_current_fact: "{{ (ansible_local | default({})).get(openresty_fact_name, none) }}"
 
-- name: Validate current openresty fact before install
+- name: Validate current fact {{ openresty_fact_name }} before install
   ansible.builtin.assert:
     that:
       - openresty_current_fact is none or (openresty_current_fact is mapping and openresty_current_fact.Action is defined)
@@ -14,14 +14,14 @@
       top-level Action in {{ openresty_valid_actions | join(', ') }}.
   when: openresty_action == 'install'
 
-- name: Determine whether openresty is already installed
+- name: Determine whether {{ openresty_container_name }} is already installed
   ansible.builtin.set_fact:
     openresty_already_installed: >-
       {{ (openresty_action == 'install'
           and openresty_current_fact is not none
           and openresty_current_fact.Action in ['install', 'update']) | bool }}
 
-- name: Inspect existing container with openresty container name
+- name: Inspect existing container {{ openresty_container_name }}
   community.docker.docker_container_info:
     name: "{{ openresty_container_name }}"
   register: openresty_existing_container
@@ -29,7 +29,7 @@
     - not openresty_already_installed
     - openresty_action == 'install'
 
-- name: Resolve compose project of existing container
+- name: Resolve compose project of existing container {{ openresty_container_name }}
   ansible.builtin.set_fact:
     openresty_existing_container_project: >-
       {{ (((openresty_existing_container.container | default({}, true)).get('Config') | default({}, true)).get('Labels') | default({}, true)).get('com.docker.compose.project', none) }}
@@ -37,7 +37,7 @@
     - not openresty_already_installed
     - openresty_action == 'install'
 
-- name: Assert no foreign container uses openresty container name
+- name: Assert no foreign container uses name {{ openresty_container_name }}
   ansible.builtin.assert:
     that:
       - not openresty_existing_container.exists or openresty_existing_container_project == openresty_project_name
@@ -108,7 +108,8 @@
       - (openresty_requested_ports | unique | length) == (openresty_requested_ports | length)
       - (openresty_conflicting_ports | length) == 0
     fail_msg: >-
-      OpenResty requested host ports {{ openresty_requested_ports | join(', ') }}
+      Container '{{ openresty_container_name }}' requested host ports
+      {{ openresty_requested_ports | join(', ') }}
       conflict on {{ inventory_hostname }}; conflicting or duplicate ports:
       {{ openresty_conflicting_ports | join(', ') }}.
       Change openresty_http_port / openresty_https_port / openresty_metrics_port
@@ -117,7 +118,7 @@
     - not openresty_already_installed
     - openresty_action == 'install'
 
-- name: Resolve openresty fact runtime state
+- name: Resolve {{ openresty_container_name }} fact runtime state
   ansible.builtin.set_fact:
     openresty_effective_labels: >-
       {{ ((openresty_default_labels + openresty_labels)
@@ -160,7 +161,7 @@
     - not openresty_already_installed
     - openresty_action in ['install', 'update', 'remove']
 
-- name: Ensure openresty default_server config directory exists
+- name: Ensure {{ openresty_container_name }} default_server config directory exists
   ansible.builtin.file:
     path: "{{ openresty_data_dir }}/websites/default_server/conf.d"
     state: directory
@@ -169,7 +170,7 @@
     - not openresty_already_installed
     - openresty_action in ['install', 'update']
 
-- name: Manage openresty default_server website config
+- name: Manage {{ openresty_container_name }} default_server website config
   ansible.builtin.copy:
     src: default_server.nginx.conf
     dest: "{{ openresty_data_dir }}/websites/default_server/conf.d/default_server.nginx.conf"
@@ -179,7 +180,7 @@
     - not openresty_already_installed
     - openresty_action in ['install', 'update']
 
-- name: Render openresty docker compose file
+- name: Render {{ openresty_container_name }} docker compose file
   ansible.builtin.template:
     src: docker-compose.yml.j2
     dest: "{{ openresty_data_dir }}/docker-compose.yml"
@@ -188,7 +189,7 @@
     - not openresty_already_installed
     - openresty_action in ['install', 'update']
 
-- name: Start openresty compose project
+- name: Start {{ openresty_container_name }} compose project
   community.docker.docker_compose_v2:
     project_src: "{{ openresty_data_dir }}"
     project_name: "{{ openresty_project_name }}"
@@ -200,7 +201,7 @@
     - not openresty_already_installed
     - openresty_action in ['install', 'update']
 
-- name: Check openresty docker compose file
+- name: Check {{ openresty_container_name }} docker compose file
   ansible.builtin.stat:
     path: "{{ openresty_data_dir }}/docker-compose.yml"
   register: openresty_compose_file
@@ -208,7 +209,7 @@
     - not openresty_already_installed
     - openresty_action in ['remove', 'delete']
 
-- name: Stop and remove openresty compose project
+- name: Stop and remove {{ openresty_container_name }} compose project
   community.docker.docker_compose_v2:
     project_src: "{{ openresty_data_dir }}"
     project_name: "{{ openresty_project_name }}"
@@ -221,7 +222,7 @@
     - openresty_compose_file is defined
     - openresty_compose_file.stat.exists
 
-- name: Delete openresty host data directory
+- name: Delete {{ openresty_container_name }} host data directory
   ansible.builtin.file:
     path: "{{ openresty_data_dir }}"
     state: absent
@@ -229,7 +230,7 @@
     - not openresty_already_installed
     - openresty_action == 'delete'
 
-- name: Ensure openresty fact directory exists
+- name: Ensure fact directory {{ openresty_fact_path }} exists
   ansible.builtin.file:
     path: "{{ openresty_fact_path }}"
     state: directory
@@ -238,7 +239,7 @@
     - not openresty_already_installed
     - openresty_action in ['install', 'update', 'remove']
 
-- name: Record openresty fact
+- name: Record fact {{ openresty_fact_name }}
   ansible.builtin.copy:
     dest: "{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact"
     content: |
@@ -256,7 +257,7 @@
     - not openresty_already_installed
     - openresty_action in ['install', 'update', 'remove']
 
-- name: Remove openresty fact
+- name: Remove fact {{ openresty_fact_name }}
   ansible.builtin.file:
     path: "{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact"
     state: absent

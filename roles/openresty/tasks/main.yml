@@ -117,6 +117,17 @@
     - not openresty_already_installed
     - openresty_action == 'install'
 
+- name: Resolve effective openresty container labels
+  ansible.builtin.set_fact:
+    openresty_effective_labels: >-
+      {{ ((openresty_default_labels + openresty_labels)
+          | items2dict
+          | combine({'ManagedBy': 'ansible'}))
+         | dict2items }}
+  when:
+    - not openresty_already_installed
+    - openresty_action in ['install', 'update']
+
 - name: Ensure openresty default_server config directory exists
   ansible.builtin.file:
     path: "{{ openresty_data_dir }}/websites/default_server/conf.d"

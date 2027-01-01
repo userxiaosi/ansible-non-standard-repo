@@ -4,6 +4,8 @@ services:
     image: "{{ openresty_image }}"
     container_name: "{{ openresty_container_name }}"
     restart: unless-stopped
+    labels:
+{{ (openresty_effective_labels | default(openresty_default_labels, true) | items2dict | to_nice_yaml(indent=2) | trim) | indent(4, true) }}
     ports:
       - "{{ openresty_http_port }}:80"
       - "{{ openresty_https_port }}:443"

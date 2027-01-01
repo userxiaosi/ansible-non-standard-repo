@@ -38,6 +38,43 @@ ansible-galaxy collection install community.docker
 | `openresty_http_port` | `80` | HTTP 宿主机端口 |
 | `openresty_https_port` | `443` | HTTPS 宿主机端口 |
 | `openresty_metrics_port` | `9980` | VTS 指标宿主机端口 |
+| `openresty_default_labels` | 见「容器标签」 | 内置默认容器标签（数组，`[{key, value}]`） |
+| `openresty_labels` | `[]` | 用户自定义/覆盖标签（数组，`[{key, value}]`） |
+
+## 容器标签
+
+标签变量均为数组结构 `[{key: <标签名>, value: <标签值>}]`，渲染到 Compose 文件的 `services.openresty.labels`。
+
+`openresty_default_labels` 默认包含：
+
+| Key | 默认值 | 用途 |
+| --- | --- | --- |
+| `Team` | `""` | 资源责任团队 |
+| `Environment` | `Development` | 资源所处 SDLC 阶段 |
+| `Project` | `""` | 归属项目 |
+| `Application` | `""` | 项目中的应用组件 |
+| `CostCenter` | `""` | 成本归集 |
+| `ManagedBy` | `ansible` | 固定值，不可修改 |
+
+合并规则：`openresty_default_labels + openresty_labels` 按 `key` 合并，**同名标签用户值优先于默认值**；`ManagedBy` 在合并后强制设为 `ansible`，用户即便指定该键也会被覆盖，无法修改。新 key 会追加到容器标签中。
+
+示例：
+
+```yaml
+openresty_labels:
+  - key: Environment
+    value: Production
+  - key: Project
+    value: billing
+  - key: Application
+    value: api-gateway
+  - key: CostCenter
+    value: CC-1001
+  - key: Team
+    value: platform
+```
+
+对应生成的容器标签中 `Environment=Production`、`Project=billing`、`Application=api-gateway`、`CostCenter=CC-1001`、`Team=platform`、`ManagedBy=ansible`。
 
 ## Install 前冲突预检
 

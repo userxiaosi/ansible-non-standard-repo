@@ -18,7 +18,7 @@ ansible-galaxy collection install community.docker
 
 - `docker-compose.yml`：由角色模板渲染生成；
 - `websites/`：以**可读写**方式挂载到容器内 `/usr/local/openresty/nginx/websites`，由镜像 `nginx.conf` 通过 `include /usr/local/openresty/nginx/websites/*/conf.d/*.nginx.conf;` 加载站点配置。可读写是为了支持 website 实例执行 Lua 脚本、写入访问/错误日志等场景；宿主机上对应目录与文件的属主/权限仍需允许容器内 OpenResty 进程写入；
-- 默认 website 实例完整放置在角色 `files/websites/` 下（当前含 `default_server/conf.d/default_server.nginx.conf`），由角色整目录复制到 `openresty_data_dir/websites/`（`install` 时已存在文件不覆盖，`update` 时覆盖）。默认站点：443 端口 `ssl_reject_handshake on` 拒绝 TLS 握手、不暴露证书；80 端口通过 OpenResty Lua 返回展开的 JSON 对象（`client_ip`、`request_line` 请求行、`request_headers` 请求头、`response_headers` 响应头，键按字典序排列）。响应头为 `content` 阶段已设置的头（如 `Content-Type`），`Date` / `Server` / `Content-Length` 等由 nginx 在发送阶段追加，不在返回体内。该默认站点含 IPv6 `listen [::]:...`，需要宿主机与容器支持 IPv6（或在自定义配置中按需调整）。
+- 默认 website 实例完整放置在角色 `files/websites/` 下（当前含 `default_server/conf.d/default_server.nginx.conf`），由角色整目录复制到 `openresty_data_dir/websites/`（`install` 时已存在文件不覆盖，`update` 时覆盖）。默认站点：443 端口 `ssl_reject_handshake on` 拒绝 TLS 握手、不暴露证书；80 端口通过 OpenResty Lua 动态返回展开的 JSON 对象（`client_ip`、`request_line` 原始请求行字符串、`request_headers` 全部请求头、`response_headers` 全部实际响应头，键按字典序排列）。头列表由 `ngx.req.get_headers(0, true)` / `ngx.resp.get_headers(0, true)` 动态遍历生成（不限制数量、保留原始头名，同名多头输出为数组）；响应体在 `body_filter` 阶段生成，因此响应头包含 nginx 生成的 `Date` / `Server` / `Transfer-Encoding` 等头，且采用 chunked 传输（清除了 `Content-Length`）。该默认站点含 IPv6 `listen [::]:...`，需要宿主机与容器支持 IPv6（或在自定义配置中按需调整）。
 
 默认端口映射：宿主机 `80 → 80`、`443 → 443`、`9980 → 9980`（VTS `/metrics`）。
 

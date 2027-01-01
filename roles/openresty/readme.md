@@ -2,16 +2,14 @@
 
 L1 原子角色：以 Docker Compose v2 方式部署 `yuhais/openresty:1.31`（带 nginx-module-vts，Prometheus 指标端口 9980）。
 
-## 依赖
+## 依赖与前置条件
 
-角色通过 `meta/main.yml` 声明依赖 `geerlingguy.docker`（安装 Docker 与 Compose v2 插件）；运行前在控制节点安装：
+- 角色**不安装 Docker**：默认目标主机已安装 Docker Engine 且守护进程正常运行，Docker CLI 带 Compose v2 插件（≥ 2.18.0，`community.docker.docker_compose_v2` 要求）。
+- 控制节点需安装合集：
 
 ```bash
-ansible-galaxy role install geerlingguy.docker
 ansible-galaxy collection install community.docker
 ```
-
-`community.docker.docker_compose_v2` 要求目标主机上的 Docker CLI 带 Compose v2 插件（≥ 2.18.0），`geerlingguy.docker` 默认安装该插件。
 
 ## 目录与端口
 
@@ -55,7 +53,7 @@ ansible-galaxy collection install community.docker
 
 ## 使用示例
 
-示例 playbook 位于 `playbooks/deploy.yml`（同目录 `deploy.meta.yml` 为参数规格，要求 ansible-core ≥ 2.20）。连接用户与提权方式由调用方 inventory 决定，需具备安装 Docker、写入 `openresty_data_dir` 与 `openresty_fact_path` 的权限。
+示例 playbook 位于 `playbooks/deploy.yml`（同目录 `deploy.meta.yml` 为参数规格，要求 ansible-core ≥ 2.20）。连接用户与提权方式由调用方 inventory 决定，需具备访问 Docker 守护进程、写入 `openresty_data_dir` 与 `openresty_fact_path` 的权限。
 
 ```bash
 ansible-playbook -i inventory/hosts.ini roles/openresty/playbooks/deploy.yml \

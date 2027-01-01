@@ -3,7 +3,7 @@ argument_specs:
   main:
     short_description: Deploy OpenResty in Docker with Docker Compose v2.
     description:
-      - Installs Docker through the geerlingguy.docker role and manages the OpenResty container with community.docker.docker_compose_v2.
+      - Manages the OpenResty container with community.docker.docker_compose_v2 on a host where Docker and the Compose v2 plugin are already installed and running.
       - Records deployment state in a JSON local fact and skips repeated installs.
     options:
       openresty_action:

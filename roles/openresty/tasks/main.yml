@@ -151,6 +151,9 @@
       HttpsPort: "{{ openresty_https_port | int }}"
       WebsitesHostDir: "{{ openresty_data_dir }}/websites"
       WebsitesContainerPath: "{{ openresty_nginx_websites }}"
+    openresty_fact_notify:
+      - name: "Restart {{ openresty_container_name | default('openresty') }} container"
+        describe: "重启 {{ openresty_container_name | default('openresty') }} 容器以加载新增或变更的 website 实例"
     openresty_fact_baseline: >-
       {{ openresty_current_fact
          if (openresty_action == 'remove'
@@ -253,6 +256,7 @@
       ResourceTags: "{{ openresty_fact_baseline.get('ResourceTags', openresty_effective_labels | items2dict) }}"
       RunInfo: "{{ openresty_fact_baseline.get('RunInfo', openresty_fact_run_info) }}"
       OutPut: "{{ openresty_fact_baseline.get('OutPut', openresty_fact_output) }}"
+      Notify: "{{ openresty_fact_baseline.get('Notify', openresty_fact_notify) }}"
   when:
     - not openresty_already_installed
     - openresty_action in ['install', 'update', 'remove']

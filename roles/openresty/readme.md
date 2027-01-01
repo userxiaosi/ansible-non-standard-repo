@@ -95,6 +95,7 @@ openresty_labels:
 | `ResourceTags` | 生效的容器标签 map（默认标签与用户标签合并结果，`ManagedBy=ansible`） |
 | `RunInfo` | 运行信息：`DeploymentMode`、`ContainerName`、`ComposeProject`、`ComposeFile`、`Image`、`RestartPolicy`、`PortMappings`、`VolumeMappings` |
 | `OutPut` | 资源返回值（抽象层，供其它项目直接获取）：`HttpPort`、`HttpsPort`、`WebsitesHostDir`、`WebsitesContainerPath` |
+| `Notify` | 该实例可用的 handler 注册名数组 `[{name, describe}]`；`name` 随 `openresty_container_name` 变化，`describe` 为用途说明 |
 
 示例（默认配置）：
 
@@ -135,11 +136,17 @@ openresty_labels:
     "HttpsPort": 443,
     "WebsitesHostDir": "/data/container/openresty/websites",
     "WebsitesContainerPath": "/usr/local/openresty/nginx/websites"
-  }
+  },
+  "Notify": [
+    {
+      "name": "Restart openresty container",
+      "describe": "重启 openresty 容器以加载新增或变更的 website 实例"
+    }
+  ]
 }
 ```
 
-其它 playbook 读取示例：`ansible_local[openresty_fact_name].OutPut.WebsitesHostDir`。
+其它 playbook 读取示例：`ansible_local[openresty_fact_name].OutPut.WebsitesHostDir`、`ansible_local[openresty_fact_name].Notify`。
 
 | 动作 | 行为 | fact |
 | --- | --- | --- |
@@ -152,9 +159,11 @@ openresty_labels:
 
 ## Handlers（供其它 playbook 使用）
 
-`handlers/main.yml` 提供 handler `Restart openresty container`，通过 `tasks/restart.yml` 调用 `community.docker.docker_compose_v2`（`state: restarted`，等价于 `docker compose restart`）：只重启现有容器、不重建、不拉取镜像，重启后会重新加载 `websites/` 下全部站点配置。该任务自带 `openresty_data_dir` / `openresty_project_name` 的回退默认值，也可被其它 playbook 直接 `include_tasks`。
+`handlers/main.yml` 的注册名按容器名动态生成：`Restart {{ openresty_container_name | default('openresty') }} container`（默认容器名时即 `Restart openresty container`）。同一名称与用途说明一起写入该实例 fact 的 `Notify` 数组（`[{name, describe}]`），其它 playbook 可从 `ansible_local[openresty_fact_name].Notify` 读取，无需硬编码。
 
-其它 playbook 新增/修改 website 实例后触发重启：
+handler 通过 `tasks/restart.yml` 调用 `community.docker.docker_compose_v2`（`state: restarted`，等价于 `docker compose restart`）：只重启现有容器、不重建、不拉取镜像，重启后会重新加载 `websites/` 下全部站点配置。该任务自带 `openresty_data_dir` / `openresty_project_name` 的回退默认值，也可被其它 playbook 直接 `include_tasks`。
+
+其它 playbook 新增/修改 website 实例后触发重启（按 fact 中的注册名）：
 
 ```yaml
 ---
@@ -173,14 +182,17 @@ openresty_labels:
         src: example.nginx.conf
         dest: "{{ openresty_data_dir }}/websites/example/conf.d/example.nginx.conf"
         mode: "0644"
-      notify: Restart openresty container
+      notify: "{{ (ansible_local[openresty_fact_name].Notify | first).name }}"
 ```
 
-约定：
+同一台主机部署多个容器时，通过各自的 fact 区分 notify 注册名，例如 `openresty_fact_name: loadbalancer` 对应 `Restart loadbalancer container`，`openresty_fact_name: gateway` 对应 `Restart gateway container`。
 
+约定与 Ansible 限制：
+
+- **每个实例使用独立 play**：Ansible 的 handler 名称在 play 加载早期模板化，且名称/listen 主题为 play 级全局命名空间；同一 play 中多次加载本 role 时同名 handler 会互相覆盖，只有最后加载的生效。因此多实例请在各自的 play 中加载本 role，并在 play vars / extra vars / inventory 中提供 `openresty_container_name`、`openresty_fact_name` 以及自定义的数据目录、项目名与端口，确保 handler 名称唯一且解析正确。
 - 触发该 handler 的 play 需加载 `openresty` role，以获得 handler 定义及 `openresty_data_dir` / `openresty_project_name` 等变量，并满足角色参数要求（`openresty_fact_name` 必填、`ap_action` 有效）。已部署主机传 `ap_action: install` 会由 fact 短路，仅注册 handler、不执行部署任务；若同一 play 自定义了 `openresty_container_name` / `openresty_data_dir` / `openresty_project_name`，需与已部署实例保持一致。
 - handler 默认在 play 结束时执行，多个任务 notify 同一 handler 只执行一次；需要立即生效时在任务后加 `- ansible.builtin.meta: flush_handlers`。
-- 通过 handler 重启不会修改本角色的 fact `action`；如需记录 openresty 角色级的 `update` 动作，另行执行本角色的 `ap_action: update`。
+- 通过 handler 重启不会修改本角色的 fact `Action`；如需记录 openresty 角色级的 `update` 动作，另行执行本角色的 `ap_action: update`。
 
 ## 使用示例
 

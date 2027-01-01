@@ -86,16 +86,69 @@ openresty_labels:
 
 ## 动作与 fact
 
-本地 JSON fact 路径为 `{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact`（权限 `0644`，不可执行），顶层 `action` 记录最近一次成功动作：
+本地 JSON fact 路径为 `{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact`（权限 `0644`，不可执行），作为资源暴露途径供其它 playbook 通过 `ansible_local[openresty_fact_name]` 读取。字段名统一采用大驼峰：
+
+| 字段 | 说明 |
+| --- | --- |
+| `Action` | 最近一次成功动作：`install` / `update` / `remove` |
+| `DockerCompose` | `community.docker.docker_compose_v2` 部署返回值原样保存（`actions`、`containers`、`images` 等） |
+| `ResourceTags` | 生效的容器标签 map（默认标签与用户标签合并结果，`ManagedBy=ansible`） |
+| `RunInfo` | 运行信息：`DeploymentMode`、`ContainerName`、`ComposeProject`、`ComposeFile`、`Image`、`RestartPolicy`、`PortMappings`、`VolumeMappings` |
+| `OutPut` | 资源返回值（抽象层，供其它项目直接获取）：`HttpPort`、`HttpsPort`、`WebsitesHostDir`、`WebsitesContainerPath` |
+
+示例（默认配置）：
+
+```json
+{
+  "Action": "install",
+  "DockerCompose": { "actions": [], "containers": [], "images": [] },
+  "ResourceTags": {
+    "Team": "",
+    "Environment": "Development",
+    "Project": "",
+    "Application": "",
+    "CostCenter": "",
+    "ManagedBy": "ansible"
+  },
+  "RunInfo": {
+    "DeploymentMode": "docker_compose_v2",
+    "ContainerName": "openresty",
+    "ComposeProject": "openresty",
+    "ComposeFile": "/data/container/openresty/docker-compose.yml",
+    "Image": "yuhais/openresty:1.31",
+    "RestartPolicy": "unless-stopped",
+    "PortMappings": [
+      { "HostPort": 80, "ContainerPort": 80, "Protocol": "tcp" },
+      { "HostPort": 443, "ContainerPort": 443, "Protocol": "tcp" },
+      { "HostPort": 9980, "ContainerPort": 9980, "Protocol": "tcp" }
+    ],
+    "VolumeMappings": [
+      {
+        "HostPath": "/data/container/openresty/websites",
+        "ContainerPath": "/usr/local/openresty/nginx/websites",
+        "ReadOnly": false
+      }
+    ]
+  },
+  "OutPut": {
+    "HttpPort": 80,
+    "HttpsPort": 443,
+    "WebsitesHostDir": "/data/container/openresty/websites",
+    "WebsitesContainerPath": "/usr/local/openresty/nginx/websites"
+  }
+}
+```
+
+其它 playbook 读取示例：`ansible_local[openresty_fact_name].OutPut.WebsitesHostDir`。
 
 | 动作 | 行为 | fact |
 | --- | --- | --- |
-| `install` | 冲突预检通过后拉取镜像并启动；若 fact 已为 `install` / `update` 则仅跳过本角色任务（含预检） | 写入 `action: install` |
-| `update` | 拉取最新镜像并强制重建容器，覆盖 compose 文件与 `default_server.nginx.conf` | 强制覆盖为 `action: update`（不校验旧 fact，可直接修复非法 fact） |
-| `remove` | `docker compose down`，保留 `openresty_data_dir` 数据 | 保留并更新为 `action: remove` |
+| `install` | 冲突预检通过后拉取镜像并启动；若 fact 已为 `install` / `update` 则仅跳过本角色任务（含预检） | 写入 `Action: install` |
+| `update` | 拉取最新镜像并强制重建容器，覆盖 compose 文件与 `default_server.nginx.conf` | 强制覆盖为 `Action: update`（不校验旧 fact，可直接修复非法 fact） |
+| `remove` | `docker compose down`，保留 `openresty_data_dir` 数据 | 保留并更新为 `Action: remove`，其余资源字段沿用旧 fact |
 | `delete` | `docker compose down` 并删除 `openresty_data_dir` 全部数据 | 删除 fact 文件 |
 
-仅在业务任务成功后提交或删除 fact；`remove` 后再次 `install` 会正常重新安装。仅在 `install` 时校验已有 fact，存在但 `action` 非法时报错。
+仅在业务任务成功后提交或删除 fact；`remove` 后再次 `install` 会正常重新安装。仅在 `install` 时校验已有 fact，顶层 `Action` 非法时报错；从旧版小写 `action` 字段的 fact 迁移时，执行一次 `ap_action: update` 覆盖即可。
 
 ## Handlers（供其它 playbook 使用）
 

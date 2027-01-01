@@ -6,12 +6,12 @@
 - name: Validate current openresty fact before install
   ansible.builtin.assert:
     that:
-      - openresty_current_fact is none or (openresty_current_fact is mapping and openresty_current_fact.action is defined)
-      - openresty_current_fact is none or (openresty_current_fact is mapping and openresty_current_fact.action in openresty_valid_actions)
+      - openresty_current_fact is none or (openresty_current_fact is mapping and openresty_current_fact.Action is defined)
+      - openresty_current_fact is none or (openresty_current_fact is mapping and openresty_current_fact.get('Action') in openresty_valid_actions)
     fail_msg: >-
       Invalid local fact '{{ openresty_fact_name }}' on {{ inventory_hostname }}:
       {{ openresty_current_fact | to_json }}; expected a JSON object with
-      top-level action in {{ openresty_valid_actions | join(', ') }}.
+      top-level Action in {{ openresty_valid_actions | join(', ') }}.
   when: openresty_action == 'install'
 
 - name: Determine whether openresty is already installed
@@ -19,7 +19,7 @@
     openresty_already_installed: >-
       {{ (openresty_action == 'install'
           and openresty_current_fact is not none
-          and openresty_current_fact.action in ['install', 'update']) | bool }}
+          and openresty_current_fact.Action in ['install', 'update']) | bool }}
 
 - name: Inspect existing container with openresty container name
   community.docker.docker_container_info:
@@ -117,16 +117,48 @@
     - not openresty_already_installed
     - openresty_action == 'install'
 
-- name: Resolve effective openresty container labels
+- name: Resolve openresty fact runtime state
   ansible.builtin.set_fact:
     openresty_effective_labels: >-
       {{ ((openresty_default_labels + openresty_labels)
           | items2dict
           | combine({'ManagedBy': 'ansible'}))
          | dict2items }}
+    openresty_fact_run_info:
+      DeploymentMode: "docker_compose_v2"
+      ContainerName: "{{ openresty_container_name }}"
+      ComposeProject: "{{ openresty_project_name }}"
+      ComposeFile: "{{ openresty_data_dir }}/docker-compose.yml"
+      Image: "{{ openresty_image }}"
+      RestartPolicy: "unless-stopped"
+      PortMappings:
+        - HostPort: "{{ openresty_http_port | int }}"
+          ContainerPort: 80
+          Protocol: "tcp"
+        - HostPort: "{{ openresty_https_port | int }}"
+          ContainerPort: 443
+          Protocol: "tcp"
+        - HostPort: "{{ openresty_metrics_port | int }}"
+          ContainerPort: 9980
+          Protocol: "tcp"
+      VolumeMappings:
+        - HostPath: "{{ openresty_data_dir }}/websites"
+          ContainerPath: "{{ openresty_nginx_websites }}"
+          ReadOnly: false
+    openresty_fact_output:
+      HttpPort: "{{ openresty_http_port | int }}"
+      HttpsPort: "{{ openresty_https_port | int }}"
+      WebsitesHostDir: "{{ openresty_data_dir }}/websites"
+      WebsitesContainerPath: "{{ openresty_nginx_websites }}"
+    openresty_fact_baseline: >-
+      {{ openresty_current_fact
+         if (openresty_action == 'remove'
+             and openresty_current_fact is mapping
+             and 'OutPut' in openresty_current_fact)
+         else {} }}
   when:
     - not openresty_already_installed
-    - openresty_action in ['install', 'update']
+    - openresty_action in ['install', 'update', 'remove']
 
 - name: Ensure openresty default_server config directory exists
   ansible.builtin.file:
@@ -163,6 +195,7 @@
     state: present
     pull: always
     recreate: "{{ 'always' if openresty_action == 'update' else 'auto' }}"
+  register: openresty_compose_result
   when:
     - not openresty_already_installed
     - openresty_action in ['install', 'update']
@@ -181,6 +214,7 @@
     project_name: "{{ openresty_project_name }}"
     state: absent
     remove_volumes: false
+  register: openresty_compose_result
   when:
     - not openresty_already_installed
     - openresty_action in ['remove', 'delete']
@@ -213,10 +247,11 @@
     force: true
   vars:
     openresty_fact_payload:
-      action: "{{ openresty_action }}"
-      image: "{{ openresty_image }}"
-      data_dir: "{{ openresty_data_dir }}"
-      project_name: "{{ openresty_project_name }}"
+      Action: "{{ openresty_action }}"
+      DockerCompose: "{{ openresty_compose_result | default({}) }}"
+      ResourceTags: "{{ openresty_fact_baseline.get('ResourceTags', openresty_effective_labels | items2dict) }}"
+      RunInfo: "{{ openresty_fact_baseline.get('RunInfo', openresty_fact_run_info) }}"
+      OutPut: "{{ openresty_fact_baseline.get('OutPut', openresty_fact_output) }}"
   when:
     - not openresty_already_installed
     - openresty_action in ['install', 'update', 'remove']

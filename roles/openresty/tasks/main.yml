@@ -3,14 +3,16 @@
   ansible.builtin.set_fact:
     openresty_current_fact: "{{ (ansible_local | default({})).get(openresty_fact_name, none) }}"
 
-- name: Validate current openresty fact
+- name: Validate current openresty fact before install
   ansible.builtin.assert:
     that:
       - openresty_current_fact is none or (openresty_current_fact is mapping and openresty_current_fact.action is defined)
       - openresty_current_fact is none or (openresty_current_fact is mapping and openresty_current_fact.action in openresty_valid_actions)
     fail_msg: >-
-      Invalid action in openresty fact '{{ openresty_fact_name }}';
-      expected one of {{ openresty_valid_actions | join(', ') }}.
+      Invalid local fact '{{ openresty_fact_name }}' on {{ inventory_hostname }}:
+      {{ openresty_current_fact | to_json }}; expected a JSON object with
+      top-level action in {{ openresty_valid_actions | join(', ') }}.
+  when: openresty_action == 'install'
 
 - name: Determine whether openresty is already installed
   ansible.builtin.set_fact:
@@ -28,12 +30,12 @@
     - not openresty_already_installed
     - openresty_action in ['install', 'update']
 
-- name: Create openresty default_server website config if absent
+- name: Manage openresty default_server website config
   ansible.builtin.copy:
     src: default_server.nginx.conf
     dest: "{{ openresty_data_dir }}/websites/default_server/conf.d/default_server.nginx.conf"
     mode: "0644"
-    force: false
+    force: "{{ (openresty_action == 'update') | bool }}"
   when:
     - not openresty_already_installed
     - openresty_action in ['install', 'update']
@@ -101,6 +103,7 @@
     content: |
       {{ openresty_fact_payload | to_nice_json }}
     mode: "0644"
+    force: true
   vars:
     openresty_fact_payload:
       action: "{{ openresty_action }}"

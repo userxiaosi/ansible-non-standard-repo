@@ -17,7 +17,7 @@ ansible-galaxy collection install community.docker
 
 - `docker-compose.yml`：由角色模板渲染生成；
 - `websites/`：以只读方式挂载到容器内 `/usr/local/openresty/nginx/websites`，由镜像 `nginx.conf` 通过 `include /usr/local/openresty/nginx/websites/*/conf.d/*.nginx.conf;` 加载站点配置；
-- 角色默认创建 `websites/default_server/conf.d/default_server.nginx.conf`（已存在时不覆盖）：443 端口 `ssl_reject_handshake on` 拒绝 TLS 握手、不暴露证书，80 端口返回 `{"client_ip":"$remote_addr"}`。该默认站点含 IPv6 `listen [::]:...`，需要宿主机与容器支持 IPv6（或在自定义配置中按需调整）。
+- 角色默认创建 `websites/default_server/conf.d/default_server.nginx.conf`（`install` 时已存在则不覆盖，`update` 时覆盖）：443 端口 `ssl_reject_handshake on` 拒绝 TLS 握手、不暴露证书，80 端口返回 `{"client_ip":"$remote_addr"}`。该默认站点含 IPv6 `listen [::]:...`，需要宿主机与容器支持 IPv6（或在自定义配置中按需调整）。
 
 默认端口映射：宿主机 `80 → 80`、`443 → 443`、`9980 → 9980`（VTS `/metrics`）。
 
@@ -45,11 +45,11 @@ ansible-galaxy collection install community.docker
 | 动作 | 行为 | fact |
 | --- | --- | --- |
 | `install` | 拉取镜像并启动；若 fact 已为 `install` / `update` 则仅跳过本角色任务 | 写入 `action: install` |
-| `update` | 拉取最新镜像并强制重建容器、覆盖 compose 文件 | 覆盖为 `action: update` |
+| `update` | 拉取最新镜像并强制重建容器，覆盖 compose 文件与 `default_server.nginx.conf` | 强制覆盖为 `action: update`（不校验旧 fact，可直接修复非法 fact） |
 | `remove` | `docker compose down`，保留 `openresty_data_dir` 数据 | 保留并更新为 `action: remove` |
 | `delete` | `docker compose down` 并删除 `openresty_data_dir` 全部数据 | 删除 fact 文件 |
 
-仅在业务任务成功后提交或删除 fact；`remove` 后再次 `install` 会正常重新安装。fact 存在但 `action` 非法时报错。
+仅在业务任务成功后提交或删除 fact；`remove` 后再次 `install` 会正常重新安装。仅在 `install` 时校验已有 fact，存在但 `action` 非法时报错。
 
 ## 使用示例
 

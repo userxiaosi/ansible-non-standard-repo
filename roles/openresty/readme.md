@@ -5,6 +5,7 @@ L1 原子角色：以 Docker Compose v2 方式部署 `yuhais/openresty:1.31`（�
 ## 依赖与前置条件
 
 - 角色**不安装 Docker**：默认目标主机已安装 Docker Engine 且守护进程正常运行，Docker CLI 带 Compose v2 插件（≥ 2.18.0，`community.docker.docker_compose_v2` 要求）。
+- `install` 前冲突预检需要目标主机提供 `ss`（iproute2，CentOS/RHEL 9 默认包含）并可访问 Docker 守护进程。
 - 控制节点需安装合集：
 
 ```bash
@@ -38,13 +39,22 @@ ansible-galaxy collection install community.docker
 | `openresty_https_port` | `443` | HTTPS 宿主机端口 |
 | `openresty_metrics_port` | `9980` | VTS 指标宿主机端口 |
 
+## Install 前冲突预检
+
+仅在 `install` 且未被 fact 短路时执行，先于任何目录/文件写入；任一项不通过即报错退出，不写配置、不启动容器、不更新 fact：
+
+1. **容器名冲突**：通过 `community.docker.docker_container_info` 检查名为 `openresty_container_name` 的容器是否存在；若存在但 Docker 标签 `com.docker.compose.project` 不等于 `openresty_project_name`，判定为外来容器冲突。属于本 Compose 项目的同名容器视为已有部署，不报错。
+2. **端口冲突**：通过 `ss -H -lnt` 收集宿主机 TCP 监听端口，与 `openresty_http_port` / `openresty_https_port` / `openresty_metrics_port` 求交集；其中由本 Compose 项目已有同名容器发布的宿主机端口（`NetworkSettings.Ports`）会被排除，避免 fact 丢失后重复安装误报。其余被占用端口或三个请求端口自身重复均会报错，并列出冲突端口。
+
+预检不修复冲突：需调整 `openresty_container_name` / 端口变量，或清理占用容器/进程后重试。
+
 ## 动作与 fact
 
 本地 JSON fact 路径为 `{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact`（权限 `0644`，不可执行），顶层 `action` 记录最近一次成功动作：
 
 | 动作 | 行为 | fact |
 | --- | --- | --- |
-| `install` | 拉取镜像并启动；若 fact 已为 `install` / `update` 则仅跳过本角色任务 | 写入 `action: install` |
+| `install` | 冲突预检通过后拉取镜像并启动；若 fact 已为 `install` / `update` 则仅跳过本角色任务（含预检） | 写入 `action: install` |
 | `update` | 拉取最新镜像并强制重建容器，覆盖 compose 文件与 `default_server.nginx.conf` | 强制覆盖为 `action: update`（不校验旧 fact，可直接修复非法 fact） |
 | `remove` | `docker compose down`，保留 `openresty_data_dir` 数据 | 保留并更新为 `action: remove` |
 | `delete` | `docker compose down` 并删除 `openresty_data_dir` 全部数据 | 删除 fact 文件 |

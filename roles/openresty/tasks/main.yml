@@ -21,6 +21,102 @@
           and openresty_current_fact is not none
           and openresty_current_fact.action in ['install', 'update']) | bool }}
 
+- name: Inspect existing container with openresty container name
+  community.docker.docker_container_info:
+    name: "{{ openresty_container_name }}"
+  register: openresty_existing_container
+  when:
+    - not openresty_already_installed
+    - openresty_action == 'install'
+
+- name: Resolve compose project of existing container
+  ansible.builtin.set_fact:
+    openresty_existing_container_project: >-
+      {{ (((openresty_existing_container.container | default({}, true)).get('Config') | default({}, true)).get('Labels') | default({}, true)).get('com.docker.compose.project', none) }}
+  when:
+    - not openresty_already_installed
+    - openresty_action == 'install'
+
+- name: Assert no foreign container uses openresty container name
+  ansible.builtin.assert:
+    that:
+      - not openresty_existing_container.exists or openresty_existing_container_project == openresty_project_name
+    fail_msg: >-
+      Container '{{ openresty_container_name }}' already exists on {{ inventory_hostname }}
+      under Compose project '{{ openresty_existing_container_project | default('none', true) }}',
+      which does not match '{{ openresty_project_name }}'.
+      Use a different openresty_container_name/openresty_project_name
+      or remove the conflicting container before install.
+  when:
+    - not openresty_already_installed
+    - openresty_action == 'install'
+
+- name: Collect host listening TCP ports
+  ansible.builtin.command:
+    argv:
+      - ss
+      - -H
+      - -lnt
+  register: openresty_listening_sockets
+  changed_when: false
+  when:
+    - not openresty_already_installed
+    - openresty_action == 'install'
+
+- name: Resolve requested, listening and owned TCP ports
+  ansible.builtin.set_fact:
+    openresty_requested_ports: "{{ [openresty_http_port | int, openresty_https_port | int, openresty_metrics_port | int] }}"
+    openresty_listening_ports: >-
+      {{ openresty_listening_sockets.stdout_lines
+         | map('regex_search', '^[^ ]+ +[^ ]+ +[^ ]+ +[^ ]+:([0-9]+) ', '\\1')
+         | select
+         | map('first')
+         | map('int')
+         | unique
+         | list }}
+    openresty_owned_ports: >-
+      {{ (((openresty_existing_container.container | default({}, true)).get('NetworkSettings') | default({}, true)).get('Ports') | default({}, true))
+         | dict2items
+         | selectattr('value')
+         | subelements('value')
+         | map(attribute='1.HostPort')
+         | select('string')
+         | map('int')
+         | unique
+         | list
+         if openresty_existing_container_project == openresty_project_name
+         else [] }}
+  when:
+    - not openresty_already_installed
+    - openresty_action == 'install'
+
+- name: Resolve conflicting host TCP ports
+  ansible.builtin.set_fact:
+    openresty_conflicting_ports: >-
+      {{ (openresty_requested_ports
+          | intersect(openresty_listening_ports)
+          | difference(openresty_owned_ports))
+         | unique
+         | sort }}
+  when:
+    - not openresty_already_installed
+    - openresty_action == 'install'
+
+- name: Assert no host port conflict before install
+  ansible.builtin.assert:
+    that:
+      - (openresty_requested_ports | unique | length) == (openresty_requested_ports | length)
+      - (openresty_conflicting_ports | length) == 0
+    fail_msg: >-
+      OpenResty requested host ports {{ openresty_requested_ports | join(', ') }}
+      conflict on {{ inventory_hostname }}; conflicting or duplicate ports:
+      {{ openresty_conflicting_ports | join(', ') }}.
+      Change openresty_http_port / openresty_https_port / openresty_metrics_port
+      or stop the conflicting processes/containers before install.
+  when:
+    - not openresty_already_installed
+    - openresty_action == 'install'
+
 - name: Ensure openresty default_server config directory exists
   ansible.builtin.file:
     path: "{{ openresty_data_dir }}/websites/default_server/conf.d"

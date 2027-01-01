@@ -86,7 +86,7 @@ openresty_labels:
 
 ## 动作与 fact
 
-本地 JSON fact 路径为 `{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact`（权限 `0644`，不可执行），作为资源暴露途径供其它 playbook 通过 `ansible_local[openresty_fact_name]` 读取。字段名统一采用大驼峰：
+本地 JSON fact 路径为 `{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact`（权限 `0644`，不可执行），由 `templates/fact.json.j2` 渲染生成，作为资源暴露途径供其它 playbook 通过 `ansible_local[openresty_fact_name]` 读取。字段名统一采用大驼峰：
 
 | 字段 | 说明 |
 | --- | --- |

@@ -243,20 +243,10 @@
     - openresty_action in ['install', 'update', 'remove']
 
 - name: Record fact {{ openresty_fact_name }}
-  ansible.builtin.copy:
+  ansible.builtin.template:
+    src: fact.json.j2
     dest: "{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact"
-    content: |
-      {{ openresty_fact_payload | to_nice_json }}
     mode: "0644"
-    force: true
-  vars:
-    openresty_fact_payload:
-      Action: "{{ openresty_action }}"
-      DockerCompose: "{{ openresty_compose_result | default({}) }}"
-      ResourceTags: "{{ openresty_fact_baseline.get('ResourceTags', openresty_effective_labels | items2dict) }}"
-      RunInfo: "{{ openresty_fact_baseline.get('RunInfo', openresty_fact_run_info) }}"
-      OutPut: "{{ openresty_fact_baseline.get('OutPut', openresty_fact_output) }}"
-      Notify: "{{ openresty_fact_baseline.get('Notify', openresty_fact_notify) }}"
   when:
     - not openresty_already_installed
     - openresty_action in ['install', 'update', 'remove']

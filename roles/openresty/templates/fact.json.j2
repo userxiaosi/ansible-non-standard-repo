@@ -1,0 +1,11 @@
+{#- Local fact exposed as ansible_local[openresty_fact_name] for other playbooks. -#}
+{{
+  {
+    'Action': openresty_action,
+    'DockerCompose': openresty_compose_result | default({}),
+    'ResourceTags': openresty_fact_baseline.get('ResourceTags', openresty_effective_labels | items2dict),
+    'RunInfo': openresty_fact_baseline.get('RunInfo', openresty_fact_run_info),
+    'OutPut': openresty_fact_baseline.get('OutPut', openresty_fact_output),
+    'Notify': openresty_fact_baseline.get('Notify', openresty_fact_notify)
+  } | to_nice_json(indent=2)
+}}

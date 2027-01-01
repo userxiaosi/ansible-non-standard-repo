@@ -1,0 +1,12 @@
+---
+services:
+  openresty:
+    image: "{{ openresty_image }}"
+    container_name: "{{ openresty_container_name }}"
+    restart: unless-stopped
+    ports:
+      - "{{ openresty_http_port }}:80"
+      - "{{ openresty_https_port }}:443"
+      - "{{ openresty_metrics_port }}:9980"
+    volumes:
+      - "./websites:{{ openresty_nginx_websites }}:ro"

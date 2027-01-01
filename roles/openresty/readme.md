@@ -1,0 +1,69 @@
+# openresty
+
+L1 原子角色：以 Docker Compose v2 方式部署 `yuhais/openresty:1.31`（带 nginx-module-vts，Prometheus 指标端口 9980）。
+
+## 依赖
+
+角色通过 `meta/main.yml` 声明依赖 `geerlingguy.docker`（安装 Docker 与 Compose v2 插件）；运行前在控制节点安装：
+
+```bash
+ansible-galaxy role install geerlingguy.docker
+ansible-galaxy collection install community.docker
+```
+
+`community.docker.docker_compose_v2` 要求目标主机上的 Docker CLI 带 Compose v2 插件（≥ 2.18.0），`geerlingguy.docker` 默认安装该插件。
+
+## 目录与端口
+
+宿主机数据目录默认为 `/data/container/<openresty_container_name>`（容器名默认为 `openresty`，即 `/data/container/openresty`），其中：
+
+- `docker-compose.yml`：由角色模板渲染生成；
+- `websites/`：以只读方式挂载到容器内 `/usr/local/openresty/nginx/websites`，由镜像 `nginx.conf` 通过 `include /usr/local/openresty/nginx/websites/*/conf.d/*.nginx.conf;` 加载站点配置；
+- 角色默认创建 `websites/default_server/conf.d/default_server.nginx.conf`（已存在时不覆盖）：443 端口 `ssl_reject_handshake on` 拒绝 TLS 握手、不暴露证书，80 端口返回 `{"client_ip":"$remote_addr"}`。该默认站点含 IPv6 `listen [::]:...`，需要宿主机与容器支持 IPv6（或在自定义配置中按需调整）。
+
+默认端口映射：宿主机 `80 → 80`、`443 → 443`、`9980 → 9980`（VTS `/metrics`）。
+
+## 变量
+
+| 变量 | 来源 / 默认值 | 说明 |
+| --- | --- | --- |
+| `ap_action` | 必填 | 动作：`install` / `update` / `remove` / `delete` |
+| `ap_fact_path` | 未设置时按 `/etc/ansible/facts.d` | 本地 JSON fact 写入目录；如需自定义，须与 play 的 `fact_path` 关键字设为同一路径 |
+| `openresty_fact_name` | 必填，无默认值 | 本地 fact 名称（不含 `.fact` 后缀） |
+| `openresty_action` | `{{ ap_action }}` | 角色动作，默认取自 `ap_action` |
+| `openresty_fact_path` | `{{ ap_fact_path \| default('/etc/ansible/facts.d') }}` | fact 写入目录 |
+| `openresty_image` | `yuhais/openresty:1.31` | 容器镜像 |
+| `openresty_container_name` | `openresty` | 容器名 |
+| `openresty_data_dir` | `/data/container/{{ openresty_container_name }}` | 宿主机数据目录，随容器名变化 |
+| `openresty_project_name` | `{{ openresty_container_name }}` | Compose 项目名，随容器名变化 |
+| `openresty_http_port` | `80` | HTTP 宿主机端口 |
+| `openresty_https_port` | `443` | HTTPS 宿主机端口 |
+| `openresty_metrics_port` | `9980` | VTS 指标宿主机端口 |
+
+## 动作与 fact
+
+本地 JSON fact 路径为 `{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact`（权限 `0644`，不可执行），顶层 `action` 记录最近一次成功动作：
+
+| 动作 | 行为 | fact |
+| --- | --- | --- |
+| `install` | 拉取镜像并启动；若 fact 已为 `install` / `update` 则仅跳过本角色任务 | 写入 `action: install` |
+| `update` | 拉取最新镜像并强制重建容器、覆盖 compose 文件 | 覆盖为 `action: update` |
+| `remove` | `docker compose down`，保留 `openresty_data_dir` 数据 | 保留并更新为 `action: remove` |
+| `delete` | `docker compose down` 并删除 `openresty_data_dir` 全部数据 | 删除 fact 文件 |
+
+仅在业务任务成功后提交或删除 fact；`remove` 后再次 `install` 会正常重新安装。fact 存在但 `action` 非法时报错。
+
+## 使用示例
+
+示例 playbook 位于 `playbooks/deploy.yml`（同目录 `deploy.meta.yml` 为参数规格，要求 ansible-core ≥ 2.20）。连接用户与提权方式由调用方 inventory 决定，需具备安装 Docker、写入 `openresty_data_dir` 与 `openresty_fact_path` 的权限。
+
+```bash
+ansible-playbook -i inventory/hosts.ini roles/openresty/playbooks/deploy.yml \
+  -e '{"ap_action": "install", "openresty_fact_name": "openresty"}'
+```
+
+按仓库非标准布局运行时，需先按根目录 `readme.md` 将本角色及依赖安装到 Ansible 的 `roles_path` / `collections_path`。
+
+## 环境说明
+
+已确认部署环境为 CentOS/RHEL 9 x86_64、执行环境 ansible-core ≥ 2.20；当前为 Windows 开发环境且未安装 Ansible，未在本机执行语法检查、静态检查或试运行。

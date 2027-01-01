@@ -1,0 +1,55 @@
+---
+argument_specs:
+  main:
+    short_description: Deploy OpenResty in Docker with Docker Compose v2.
+    description:
+      - Installs Docker through the geerlingguy.docker role and manages the OpenResty container with community.docker.docker_compose_v2.
+      - Records deployment state in a JSON local fact and skips repeated installs.
+    options:
+      openresty_action:
+        description:
+          - Deployment action for the OpenResty role.
+          - Defaults to ap_action from roles/openresty/defaults/main.yml.
+        type: str
+        choices: [install, update, remove, delete]
+      openresty_fact_name:
+        description:
+          - Name of the local JSON fact file without the .fact extension.
+          - Must be specified explicitly by the calling play.
+        type: str
+        required: true
+      openresty_fact_path:
+        description:
+          - Directory holding local JSON facts on the target host.
+          - Defaults to ap_fact_path, or /etc/ansible/facts.d when ap_fact_path is unset.
+        type: path
+      openresty_image:
+        description: OpenResty container image to deploy.
+        type: str
+        default: "yuhais/openresty:1.31"
+      openresty_container_name:
+        description: Docker container name for the OpenResty service.
+        type: str
+        default: "openresty"
+      openresty_data_dir:
+        description:
+          - Host directory holding the compose file and persistent OpenResty data.
+          - Defaults to /data/container/<openresty_container_name> from roles/openresty/defaults/main.yml.
+        type: path
+      openresty_project_name:
+        description:
+          - Docker Compose project name.
+          - Defaults to openresty_container_name from roles/openresty/defaults/main.yml.
+        type: str
+      openresty_http_port:
+        description: Host port mapped to container port 80.
+        type: int
+        default: 80
+      openresty_https_port:
+        description: Host port mapped to container port 443.
+        type: int
+        default: 443
+      openresty_metrics_port:
+        description: Host port mapped to container port 9980 for VTS Prometheus metrics.
+        type: int
+        default: 9980

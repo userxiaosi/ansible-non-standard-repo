@@ -1,0 +1,10 @@
+---
+openresty_action: "{{ ap_action }}"
+openresty_fact_path: "{{ ap_fact_path | default('/etc/ansible/facts.d') }}"
+openresty_image: "yuhais/openresty:1.31"
+openresty_container_name: "openresty"
+openresty_data_dir: "/data/container/{{ openresty_container_name }}"
+openresty_project_name: "{{ openresty_container_name }}"
+openresty_http_port: 80
+openresty_https_port: 443
+openresty_metrics_port: 9980

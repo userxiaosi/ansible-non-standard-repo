@@ -1,0 +1,120 @@
+---
+- name: Resolve current openresty fact
+  ansible.builtin.set_fact:
+    openresty_current_fact: "{{ (ansible_local | default({})).get(openresty_fact_name, none) }}"
+
+- name: Validate current openresty fact
+  ansible.builtin.assert:
+    that:
+      - openresty_current_fact is none or (openresty_current_fact is mapping and openresty_current_fact.action is defined)
+      - openresty_current_fact is none or (openresty_current_fact is mapping and openresty_current_fact.action in openresty_valid_actions)
+    fail_msg: >-
+      Invalid action in openresty fact '{{ openresty_fact_name }}';
+      expected one of {{ openresty_valid_actions | join(', ') }}.
+
+- name: Determine whether openresty is already installed
+  ansible.builtin.set_fact:
+    openresty_already_installed: >-
+      {{ (openresty_action == 'install'
+          and openresty_current_fact is not none
+          and openresty_current_fact.action in ['install', 'update']) | bool }}
+
+- name: Ensure openresty default_server config directory exists
+  ansible.builtin.file:
+    path: "{{ openresty_data_dir }}/websites/default_server/conf.d"
+    state: directory
+    mode: "0755"
+  when:
+    - not openresty_already_installed
+    - openresty_action in ['install', 'update']
+
+- name: Create openresty default_server website config if absent
+  ansible.builtin.copy:
+    src: default_server.nginx.conf
+    dest: "{{ openresty_data_dir }}/websites/default_server/conf.d/default_server.nginx.conf"
+    mode: "0644"
+    force: false
+  when:
+    - not openresty_already_installed
+    - openresty_action in ['install', 'update']
+
+- name: Render openresty docker compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ openresty_data_dir }}/docker-compose.yml"
+    mode: "0644"
+  when:
+    - not openresty_already_installed
+    - openresty_action in ['install', 'update']
+
+- name: Start openresty compose project
+  community.docker.docker_compose_v2:
+    project_src: "{{ openresty_data_dir }}"
+    project_name: "{{ openresty_project_name }}"
+    state: present
+    pull: always
+    recreate: "{{ 'always' if openresty_action == 'update' else 'auto' }}"
+  when:
+    - not openresty_already_installed
+    - openresty_action in ['install', 'update']
+
+- name: Check openresty docker compose file
+  ansible.builtin.stat:
+    path: "{{ openresty_data_dir }}/docker-compose.yml"
+  register: openresty_compose_file
+  when:
+    - not openresty_already_installed
+    - openresty_action in ['remove', 'delete']
+
+- name: Stop and remove openresty compose project
+  community.docker.docker_compose_v2:
+    project_src: "{{ openresty_data_dir }}"
+    project_name: "{{ openresty_project_name }}"
+    state: absent
+    remove_volumes: false
+  when:
+    - not openresty_already_installed
+    - openresty_action in ['remove', 'delete']
+    - openresty_compose_file is defined
+    - openresty_compose_file.stat.exists
+
+- name: Delete openresty host data directory
+  ansible.builtin.file:
+    path: "{{ openresty_data_dir }}"
+    state: absent
+  when:
+    - not openresty_already_installed
+    - openresty_action == 'delete'
+
+- name: Ensure openresty fact directory exists
+  ansible.builtin.file:
+    path: "{{ openresty_fact_path }}"
+    state: directory
+    mode: "0755"
+  when:
+    - not openresty_already_installed
+    - openresty_action in ['install', 'update', 'remove']
+
+- name: Record openresty fact
+  ansible.builtin.copy:
+    dest: "{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact"
+    content: |
+      {{ openresty_fact_payload | to_nice_json }}
+    mode: "0644"
+  vars:
+    openresty_fact_payload:
+      action: "{{ openresty_action }}"
+      image: "{{ openresty_image }}"
+      data_dir: "{{ openresty_data_dir }}"
+      project_name: "{{ openresty_project_name }}"
+  when:
+    - not openresty_already_installed
+    - openresty_action in ['install', 'update', 'remove']
+
+- name: Remove openresty fact
+  ansible.builtin.file:
+    path: "{{ openresty_fact_path }}/{{ openresty_fact_name }}.fact"
+    state: absent
+  when:
+    - not openresty_already_installed
+    - openresty_action == 'delete'

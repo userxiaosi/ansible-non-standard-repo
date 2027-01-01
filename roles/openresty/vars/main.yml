@@ -1,0 +1,7 @@
+---
+openresty_valid_actions:
+  - install
+  - update
+  - remove
+  - delete
+openresty_nginx_websites: /usr/local/openresty/nginx/websites

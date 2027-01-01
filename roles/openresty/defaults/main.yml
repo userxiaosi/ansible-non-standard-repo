@@ -8,17 +8,4 @@ openresty_project_name: "{{ openresty_container_name }}"
 openresty_http_port: 80
 openresty_https_port: 443
 openresty_metrics_port: 9980
-openresty_default_labels:
-  - key: Team
-    value: ""
-  - key: Environment
-    value: "Development"
-  - key: Project
-    value: ""
-  - key: Application
-    value: ""
-  - key: CostCenter
-    value: ""
-  - key: ManagedBy
-    value: "ansible"
 openresty_labels: []

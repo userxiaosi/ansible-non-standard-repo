@@ -53,22 +53,6 @@ argument_specs:
         description: Host port mapped to container port 9980 for VTS Prometheus metrics.
         type: int
         default: 9980
-      openresty_default_labels:
-        description:
-          - Built-in default container labels as a list of key/value mappings.
-          - Defaults to the list in roles/openresty/defaults/main.yml.
-          - During merge, ManagedBy is always forced to ansible regardless of supplied values.
-        type: list
-        elements: dict
-        options:
-          key:
-            description: Label key.
-            type: str
-            required: true
-          value:
-            description: Label value; an empty string is allowed.
-            type: str
-            required: true
       openresty_labels:
         description:
           - Additional or overriding container labels supplied by the caller as a list of key/value mappings.

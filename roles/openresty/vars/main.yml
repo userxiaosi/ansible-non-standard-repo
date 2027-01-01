@@ -5,3 +5,16 @@ openresty_valid_actions:
   - remove
   - delete
 openresty_nginx_websites: /usr/local/openresty/nginx/websites
+openresty_default_labels:
+  - key: Team
+    value: ""
+  - key: Environment
+    value: "Development"
+  - key: Project
+    value: ""
+  - key: Application
+    value: ""
+  - key: CostCenter
+    value: ""
+  - key: ManagedBy
+    value: "ansible"

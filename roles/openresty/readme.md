@@ -38,14 +38,13 @@ ansible-galaxy collection install community.docker
 | `openresty_http_port` | `80` | HTTP 宿主机端口 |
 | `openresty_https_port` | `443` | HTTPS 宿主机端口 |
 | `openresty_metrics_port` | `9980` | VTS 指标宿主机端口 |
-| `openresty_default_labels` | 见「容器标签」 | 内置默认容器标签（数组，`[{key, value}]`） |
 | `openresty_labels` | `[]` | 用户自定义/覆盖标签（数组，`[{key, value}]`） |
 
 ## 容器标签
 
-标签变量均为数组结构 `[{key: <标签名>, value: <标签值>}]`，渲染到 Compose 文件的 `services.openresty.labels`。
+标签数组元素结构为 `{key: <标签名>, value: <标签值>}`，渲染到 Compose 文件的 `services.openresty.labels`。
 
-`openresty_default_labels` 默认包含：
+内置默认标签 `openresty_default_labels` 定义在 `roles/openresty/vars/main.yml`（角色 vars，优先级高于 play vars / playbook vars / inventory vars，不会被剧本级变量覆盖，也不作为对外参数暴露）：
 
 | Key | 默认值 | 用途 |
 | --- | --- | --- |

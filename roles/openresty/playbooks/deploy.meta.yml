@@ -27,19 +27,6 @@ argument_specs:
       openresty_project_name:
         description: Docker Compose project name; defaults to openresty_container_name.
         type: str
-      openresty_default_labels:
-        description: Built-in default container labels; ManagedBy is always forced to ansible.
-        type: list
-        elements: dict
-        options:
-          key:
-            description: Label key.
-            type: str
-            required: true
-          value:
-            description: Label value; an empty string is allowed.
-            type: str
-            required: true
       openresty_labels:
         description: Additional or overriding container labels merged over openresty_default_labels.
         type: list

@@ -164,19 +164,19 @@
     - not openresty_already_installed
     - openresty_action in ['install', 'update', 'remove']
 
-- name: Ensure {{ openresty_container_name }} default_server config directory exists
+- name: Ensure {{ openresty_container_name }} websites directory exists
   ansible.builtin.file:
-    path: "{{ openresty_data_dir }}/websites/default_server/conf.d"
+    path: "{{ openresty_data_dir }}/websites"
     state: directory
     mode: "0755"
   when:
     - not openresty_already_installed
     - openresty_action in ['install', 'update']
 
-- name: Manage {{ openresty_container_name }} default_server website config
+- name: Copy {{ openresty_container_name }} default websites
   ansible.builtin.copy:
-    src: default_server.nginx.conf
-    dest: "{{ openresty_data_dir }}/websites/default_server/conf.d/default_server.nginx.conf"
+    src: websites/
+    dest: "{{ openresty_data_dir }}/websites/"
     mode: "0644"
     force: "{{ (openresty_action == 'update') | bool }}"
   when:

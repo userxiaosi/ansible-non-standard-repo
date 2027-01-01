@@ -18,7 +18,7 @@ ansible-galaxy collection install community.docker
 
 - `docker-compose.yml`：由角色模板渲染生成；
 - `websites/`：以**可读写**方式挂载到容器内 `/usr/local/openresty/nginx/websites`，由镜像 `nginx.conf` 通过 `include /usr/local/openresty/nginx/websites/*/conf.d/*.nginx.conf;` 加载站点配置。可读写是为了支持 website 实例执行 Lua 脚本、写入访问/错误日志等场景；宿主机上对应目录与文件的属主/权限仍需允许容器内 OpenResty 进程写入；
-- 角色默认创建 `websites/default_server/conf.d/default_server.nginx.conf`（`install` 时已存在则不覆盖，`update` 时覆盖）：443 端口 `ssl_reject_handshake on` 拒绝 TLS 握手、不暴露证书，80 端口返回 `{"client_ip":"$remote_addr"}`。该默认站点含 IPv6 `listen [::]:...`，需要宿主机与容器支持 IPv6（或在自定义配置中按需调整）。
+- 默认 website 实例完整放置在角色 `files/websites/` 下（当前含 `default_server/conf.d/default_server.nginx.conf`），由角色整目录复制到 `openresty_data_dir/websites/`（`install` 时已存在文件不覆盖，`update` 时覆盖）。默认站点：443 端口 `ssl_reject_handshake on` 拒绝 TLS 握手、不暴露证书，80 端口返回 `{"client_ip":"$remote_addr"}`。该默认站点含 IPv6 `listen [::]:...`，需要宿主机与容器支持 IPv6（或在自定义配置中按需调整）。
 
 默认端口映射：宿主机 `80 → 80`、`443 → 443`、`9980 → 9980`（VTS `/metrics`）。
 
@@ -151,7 +151,7 @@ openresty_labels:
 | 动作 | 行为 | fact |
 | --- | --- | --- |
 | `install` | 冲突预检通过后拉取镜像并启动；若 fact 已为 `install` / `update` 则仅跳过本角色任务（含预检） | 写入 `Action: install` |
-| `update` | 拉取最新镜像并强制重建容器，覆盖 compose 文件与 `default_server.nginx.conf` | 强制覆盖为 `Action: update`（不校验旧 fact，可直接修复非法 fact） |
+| `update` | 拉取最新镜像并强制重建容器，覆盖 compose 文件与 `files/websites/` 默认实例文件 | 强制覆盖为 `Action: update`（不校验旧 fact，可直接修复非法 fact） |
 | `remove` | `docker compose down`，保留 `openresty_data_dir` 数据 | 保留并更新为 `Action: remove`，其余资源字段沿用旧 fact |
 | `delete` | `docker compose down` 并删除 `openresty_data_dir` 全部数据 | 删除 fact 文件 |
 

@@ -42,6 +42,8 @@ ansible-galaxy collection install community.docker
 | `v2fly_tls_src_dir`    | `""`                                                    | 控制节点 TLS 源目录（绝对路径或剧本 `files/` 下目录名），目录内文件递归传送到 `{{ v2fly_data_dir }}/tls/`；为空时仅创建空 `tls/` 目录 |
 | `v2fly_labels`         | `[]`                                                    | 用户自定义/覆盖标签（数组，`[{key, value}]`）                         |
 
+角色内部变量定义在 `roles/v2fly/vars/main.yml`（优先级高于 play vars，调用方不可覆盖），其中 `v2fly_uuid` 取值为 `{{ (inventory_hostname ~ v2fly_container_name ) | to_uuid }}`，由目标主机名与容器名确定性生成，可在 `v2fly_config_template` 传入的模板中直接引用（如作为 VLESS UUID），并写入本地 fact 的 `RunInfo.UUID`。
+
 ## 容器标签
 
 标签数组元素结构为 `{key: <标签名>, value: <标签值>}`，渲染到 Compose 文件的 `services.v2fly.labels`。
@@ -77,7 +79,7 @@ ansible-galaxy collection install community.docker
 | `Action`        | 最近一次成功动作：`install` / `update` / `remove`                                                                                               |
 | `DockerCompose` | `community.docker.docker_compose_v2` 部署返回值原样保存（`actions`、`containers`、`images` 等）                                                      |
 | `ResourceTags`  | 生效的容器标签 map（默认标签与用户标签合并结果，`ManagedBy=ansible`）                                                                                         |
-| `RunInfo`       | 运行信息：`DeploymentMode`、`ContainerName`、`ComposeProject`、`ComposeFile`、`Image`、`RestartPolicy`、`PortMappings`（含 `HostPort`/`ContainerPort`/`Protocol`）、`VolumeMappings` |
+| `RunInfo`       | 运行信息：`DeploymentMode`、`ContainerName`、`ComposeProject`、`ComposeFile`、`Image`、`RestartPolicy`、`PortMappings`（含 `HostPort`/`ContainerPort`/`Protocol`）、`VolumeMappings`、`UUID`（取自 `v2fly_uuid`） |
 | `OutPut`        | 资源返回值（抽象层，供其它项目直接获取）：`ListenPort`、`ConfigHostFile`、`ConfigContainerPath`、`TlsHostDir`、`TlsContainerPath`                                                |
 | `Notify`        | 该实例可用的 handler 注册名数组 `[{name, describe}]`；`name` 随 `v2fly_container_name` 变化，`describe` 为用途说明                                          |
 

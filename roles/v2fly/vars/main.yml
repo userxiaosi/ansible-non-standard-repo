@@ -6,6 +6,7 @@ v2fly_valid_actions:
   - delete
 v2fly_config_file: /etc/v2ray/config.json
 v2fly_tls_container_dir: /etc/v2ray/tls
+v2fly_uuid: "{{ (inventory_hostname ~ v2fly_container_name ) | to_uuid }}"
 v2fly_default_labels:
   - key: Team
     value: ""

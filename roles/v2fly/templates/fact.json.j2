@@ -4,7 +4,7 @@
     'Action': v2fly_action,
     'DockerCompose': v2fly_compose_result | default({}),
     'ResourceTags': v2fly_fact_baseline.get('ResourceTags', v2fly_effective_labels | items2dict),
-    'RunInfo': v2fly_fact_baseline.get('RunInfo', v2fly_fact_run_info),
+    'RunInfo': v2fly_fact_baseline.get('RunInfo', v2fly_fact_run_info) | combine({'UUID': v2fly_uuid}),
     'OutPut': v2fly_fact_baseline.get('OutPut', v2fly_fact_output),
     'Notify': v2fly_fact_baseline.get('Notify', v2fly_fact_notify)
   } | to_nice_json(indent=2)

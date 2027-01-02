@@ -2,7 +2,7 @@
 
 L1 原子角色：以 Docker Compose v2 方式部署 `v2fly/v2fly-core:v5.41.0`。
 
-> 当前仅完成角色框架：`config.json` 内容尚未实现。容器启动命令为镜像默认的 `run -c /etc/v2ray/config.json`，因此在 `{{ v2fly_data_dir }}/config/config.json` 准备好之前，容器无法正常启动。
+> 当前仅完成角色框架：`config.json` 内容由调用方通过 `v2fly_config_template` 模板传入。容器启动命令为镜像默认的 `run -c /etc/v2ray/config.json`，因此在 `{{ v2fly_data_dir }}/config.json` 准备好之前，容器无法正常启动。
 
 ## 依赖与前置条件
 
@@ -19,7 +19,8 @@ ansible-galaxy collection install community.docker
 宿主机数据目录默认为 `/data/container/<v2fly_container_name>`（容器名默认为 `v2fly`，即 `/data/container/v2fly`），其中：
 
 - `docker-compose.yml`：由角色模板渲染生成；
-- `config/`：挂载到容器内 `/etc/v2ray`，v2fly 从此目录读取 `config.json`（镜像 `/etc/v2ray/config.json` 为默认配置路径，日志已软链到 stdout/stderr）；当前角色只创建目录，不生成配置文件。
+- `config.json`：由 `v2fly_config_template` 渲染生成，单文件挂载到容器内 `/etc/v2ray/config.json`（镜像默认配置路径，日志已软链到 stdout/stderr）；未传模板时不生成该文件；
+- `tls/`：由角色创建，挂载到容器内 `/etc/v2ray/tls`；指定 `v2fly_tls_src_dir` 时，将该控制节点目录下文件递归传送到 `tls/`。
 
 默认端口映射：宿主机 `v2fly_listen_port` → 容器 `v2fly_listen_port`（TCP，默认 `10086`）；`config.json` 中入站监听端口需与 `v2fly_listen_port` 保持一致。
 
@@ -37,6 +38,8 @@ ansible-galaxy collection install community.docker
 | `v2fly_data_dir`       | `/data/container/{{ v2fly_container_name }}`            | 宿主机数据目录，随容器名变化                                          |
 | `v2fly_project_name`   | `{{ v2fly_container_name }}`                            | Compose 项目名，随容器名变化                                      |
 | `v2fly_listen_port`    | `10086`                                                 | v2fly 监听端口，宿主机与容器 1:1 映射（TCP）                            |
+| `v2fly_config_template` | `""`                                                   | `config.json` 的 Jinja2 模板路径（绝对路径或剧本 `templates/` 下文件名）；为空时不渲染配置文件 |
+| `v2fly_tls_src_dir`    | `""`                                                    | 控制节点 TLS 源目录（绝对路径或剧本 `files/` 下目录名），目录内文件递归传送到 `{{ v2fly_data_dir }}/tls/`；为空时仅创建空 `tls/` 目录 |
 | `v2fly_labels`         | `[]`                                                    | 用户自定义/覆盖标签（数组，`[{key, value}]`）                         |
 
 ## 容器标签
@@ -75,17 +78,17 @@ ansible-galaxy collection install community.docker
 | `DockerCompose` | `community.docker.docker_compose_v2` 部署返回值原样保存（`actions`、`containers`、`images` 等）                                                      |
 | `ResourceTags`  | 生效的容器标签 map（默认标签与用户标签合并结果，`ManagedBy=ansible`）                                                                                         |
 | `RunInfo`       | 运行信息：`DeploymentMode`、`ContainerName`、`ComposeProject`、`ComposeFile`、`Image`、`RestartPolicy`、`PortMappings`（含 `HostPort`/`ContainerPort`/`Protocol`）、`VolumeMappings` |
-| `OutPut`        | 资源返回值（抽象层，供其它项目直接获取）：`ListenPort`、`ConfigHostDir`、`ConfigContainerPath`                                                                     |
+| `OutPut`        | 资源返回值（抽象层，供其它项目直接获取）：`ListenPort`、`ConfigHostFile`、`ConfigContainerPath`、`TlsHostDir`、`TlsContainerPath`                                                |
 | `Notify`        | 该实例可用的 handler 注册名数组 `[{name, describe}]`；`name` 随 `v2fly_container_name` 变化，`describe` 为用途说明                                          |
 
 
 
-其它 playbook 读取示例：`ansible_local[v2fly_fact_name].OutPut.ConfigHostDir`、`ansible_local[v2fly_fact_name].Notify`。
+其它 playbook 读取示例：`ansible_local[v2fly_fact_name].OutPut.ConfigHostFile`、`ansible_local[v2fly_fact_name].OutPut.TlsHostDir`、`ansible_local[v2fly_fact_name].Notify`。
 
 | 动作        | 行为                                                           | fact                                           |
 | --------- | ------------------------------------------------------------ | ---------------------------------------------- |
 | `install` | 冲突预检通过后拉取镜像并启动；若 fact 已为 `install` / `update` 则仅跳过本角色任务（含预检） | 写入 `Action: install`                           |
-| `update`  | 拉取最新镜像并强制重建容器，覆盖 compose 文件；保留 `config/` 下已有配置文件             | 强制覆盖为 `Action: update`（不校验旧 fact，可直接修复非法 fact） |
+| `update`  | 拉取最新镜像并强制重建容器，覆盖 compose 文件；提供模板/源目录时覆盖 `config.json` 与 `tls/` 文件 | 强制覆盖为 `Action: update`（不校验旧 fact，可直接修复非法 fact） |
 | `remove`  | `docker compose down`，保留 `v2fly_data_dir` 数据                 | 保留并更新为 `Action: remove`，其余资源字段沿用旧 fact         |
 | `delete`  | `docker compose down` 并删除 `v2fly_data_dir` 全部数据              | 删除 fact 文件                                     |
 
@@ -97,7 +100,7 @@ ansible-galaxy collection install community.docker
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `handlers/main.yml` 的注册名按容器名动态生成：\`Restart {{ v2fly_container_name | default('v2fly') }} container`（默认容器名时即 `Restart v2fly container`）。同一名称与用途说明一起写入该实例 fact 的 `Notify` 数组（`[{name, describe}]`），其它 playbook 可从 `ansible_local[v2fly_fact_name].Notify\` 读取，无需硬编码。 |
 
-handler 通过 `tasks/restart.yml` 调用 `community.docker.docker_compose_v2`（`state: restarted`，等价于 `docker compose restart`）：只重启现有容器、不重建、不拉取镜像，重启后会重新加载 `config/` 下的配置。该任务自带 `v2fly_data_dir` / `v2fly_project_name` 的回退默认值，也可被其它 playbook 直接 `include_tasks`。
+handler 通过 `tasks/restart.yml` 调用 `community.docker.docker_compose_v2`（`state: restarted`，等价于 `docker compose restart`）：只重启现有容器、不重建、不拉取镜像，重启后会重新加载 `config.json` 与 `tls/` 下的配置。该任务自带 `v2fly_data_dir` / `v2fly_project_name` 的回退默认值，也可被其它 playbook 直接 `include_tasks`。
 
 其它 playbook 新增/修改 `config.json` 后触发重启（按 fact 中的注册名）：
 
@@ -116,7 +119,7 @@ handler 通过 `tasks/restart.yml` 调用 `community.docker.docker_compose_v2`�
     - name: Add config file
       ansible.builtin.copy:
         src: config.json
-        dest: "{{ v2fly_data_dir }}/config/config.json"
+        dest: "{{ v2fly_data_dir }}/config.json"
         mode: "0644"
       notify: "{{ (ansible_local[v2fly_fact_name].Notify | first).name }}"
 ```
@@ -136,7 +139,7 @@ handler 通过 `tasks/restart.yml` 调用 `community.docker.docker_compose_v2`�
 
 ```bash
 ansible-playbook -i inventory/hosts.ini roles/v2fly/playbooks/deploy.yml \
-  -e '{"ap_action": "install", "v2fly_fact_name": "v2fly"}'
+  -e '{"ap_action": "install", "v2fly_fact_name": "v2fly", "v2fly_config_template": "config.json.j2", "v2fly_tls_src_dir": "/path/to/tls"}'
 ```
 
 按仓库非标准布局运行时，需先按根目录 `readme.md` 将本角色及依赖安装到 Ansible 的 `roles_path` / `collections_path`。

@@ -10,4 +10,5 @@ services:
     ports:
       - "{{ v2fly_listen_port }}:{{ v2fly_listen_port }}"
     volumes:
-      - "./config:{{ v2fly_config_dir }}"
+      - "./config.json:{{ v2fly_config_file }}"
+      - "./tls:{{ v2fly_tls_container_dir }}"

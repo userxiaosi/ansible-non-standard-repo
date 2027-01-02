@@ -6,4 +6,6 @@ v2fly_container_name: "v2fly"
 v2fly_data_dir: "/data/container/{{ v2fly_container_name }}"
 v2fly_project_name: "{{ v2fly_container_name }}"
 v2fly_listen_port: 10086
+v2fly_config_template: ""
+v2fly_tls_src_dir: ""
 v2fly_labels: []

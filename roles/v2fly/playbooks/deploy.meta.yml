@@ -30,6 +30,12 @@ argument_specs:
       v2fly_listen_port:
         description: TCP port on which v2fly listens inside the container, mapped 1:1 to the same host port.
         type: int
+      v2fly_config_template:
+        description: Jinja2 template of config.json supplied by the calling play, rendered to <v2fly_data_dir>/config.json.
+        type: str
+      v2fly_tls_src_dir:
+        description: TLS source directory on the control node copied recursively into <v2fly_data_dir>/tls.
+        type: path
       v2fly_labels:
         description: Additional or overriding container labels merged over v2fly_default_labels.
         type: list

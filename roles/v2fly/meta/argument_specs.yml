@@ -47,6 +47,20 @@ argument_specs:
           - The v2fly config.json inbound must bind to this port.
         type: int
         default: 10086
+      v2fly_config_template:
+        description:
+          - Jinja2 template of config.json supplied by the calling play, rendered to <v2fly_data_dir>/config.json and mounted at /etc/v2ray/config.json.
+          - Accepts an absolute path on the control node or a template filename resolved from the playbook's templates directory.
+          - When empty, no config.json is rendered.
+        type: str
+        default: ""
+      v2fly_tls_src_dir:
+        description:
+          - TLS source directory on the control node whose files are copied recursively into <v2fly_data_dir>/tls and mounted at /etc/v2ray/tls.
+          - Accepts an absolute path or a directory name resolved from the playbook's files directory.
+          - When empty, only the empty tls directory is created.
+        type: path
+        default: ""
       v2fly_labels:
         description:
           - Additional or overriding container labels supplied by the caller as a list of key/value mappings.

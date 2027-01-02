@@ -125,13 +125,18 @@
           ContainerPort: "{{ v2fly_listen_port | int }}"
           Protocol: "tcp"
       VolumeMappings:
-        - HostPath: "{{ v2fly_data_dir }}/config"
-          ContainerPath: "{{ v2fly_config_dir }}"
+        - HostPath: "{{ v2fly_data_dir }}/config.json"
+          ContainerPath: "{{ v2fly_config_file }}"
+          ReadOnly: false
+        - HostPath: "{{ v2fly_data_dir }}/tls"
+          ContainerPath: "{{ v2fly_tls_container_dir }}"
           ReadOnly: false
     v2fly_fact_output:
       ListenPort: "{{ v2fly_listen_port | int }}"
-      ConfigHostDir: "{{ v2fly_data_dir }}/config"
-      ConfigContainerPath: "{{ v2fly_config_dir }}"
+      ConfigHostFile: "{{ v2fly_data_dir }}/config.json"
+      ConfigContainerPath: "{{ v2fly_config_file }}"
+      TlsHostDir: "{{ v2fly_data_dir }}/tls"
+      TlsContainerPath: "{{ v2fly_tls_container_dir }}"
     v2fly_fact_notify:
       - name: "Restart {{ v2fly_container_name | default('v2fly') }} container"
         describe: "重启 {{ v2fly_container_name | default('v2fly') }} 容器以加载新增或变更的 v2fly 配置"
@@ -145,14 +150,45 @@
     - not v2fly_already_installed
     - v2fly_action in ['install', 'update', 'remove']
 
-- name: Ensure {{ v2fly_container_name }} config directory exists
+- name: Ensure {{ v2fly_container_name }} data directory exists
   ansible.builtin.file:
-    path: "{{ v2fly_data_dir }}/config"
+    path: "{{ v2fly_data_dir }}"
     state: directory
     mode: "0755"
   when:
     - not v2fly_already_installed
     - v2fly_action in ['install', 'update']
+
+- name: Render {{ v2fly_container_name }} config.json
+  ansible.builtin.template:
+    src: "{{ v2fly_config_template }}"
+    dest: "{{ v2fly_data_dir }}/config.json"
+    mode: "0644"
+    force: "{{ (v2fly_action == 'update') | bool }}"
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['install', 'update']
+    - v2fly_config_template | length > 0
+
+- name: Ensure {{ v2fly_container_name }} tls directory exists
+  ansible.builtin.file:
+    path: "{{ v2fly_data_dir }}/tls"
+    state: directory
+    mode: "0755"
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['install', 'update']
+
+- name: Copy {{ v2fly_container_name }} tls files
+  ansible.builtin.copy:
+    src: "{{ v2fly_tls_src_dir.rstrip('/') }}/"
+    dest: "{{ v2fly_data_dir }}/tls/"
+    directory_mode: "0755"
+    force: "{{ (v2fly_action == 'update') | bool }}"
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['install', 'update']
+    - v2fly_tls_src_dir | length > 0
 
 - name: Render {{ v2fly_container_name }} docker compose file
   ansible.builtin.template:

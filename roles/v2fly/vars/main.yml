@@ -4,8 +4,8 @@ v2fly_valid_actions:
   - update
   - remove
   - delete
-v2fly_config_dir: /etc/v2ray
 v2fly_config_file: /etc/v2ray/config.json
+v2fly_tls_container_dir: /etc/v2ray/tls
 v2fly_default_labels:
   - key: Team
     value: ""

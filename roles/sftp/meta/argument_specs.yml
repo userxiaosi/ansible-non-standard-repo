@@ -1,0 +1,55 @@
+---
+argument_specs:
+  main:
+    short_description: Create an SFTP-only user backed by OpenSSH internal-sftp.
+    description:
+      - Creates a dedicated Linux user whose only allowed access is SFTP (no shell, no TCP/X11/agent forwarding, no tunnel), serves a dedicated upload/download directory, and records the deployment state in a JSON local fact.
+      - Writes a per-user drop-in config to /etc/ssh/sshd_config.d/sftp-<username>.conf and reloads sshd when it changes.
+    options:
+      sftp_action:
+        description:
+          - Deployment action for the SFTP user.
+          - Defaults to ap_action from roles/sftp/defaults/main.yml.
+        type: str
+        choices: [install, update, remove, delete]
+      sftp_fact_name:
+        description:
+          - Name of the local JSON fact file without the .fact extension; it is also the Linux user name created for SFTP access.
+          - Must be specified explicitly by the calling play and must match ^[a-z_][a-z0-9_-]*$.
+        type: str
+        required: true
+      sftp_fact_path:
+        description:
+          - Directory holding local JSON facts on the target host.
+          - Defaults to ap_fact_path, or /etc/ansible/facts.d when ap_fact_path is unset.
+        type: path
+      sftp_ftp_dir:
+        description:
+          - Directory served to the user for upload and download.
+          - Defaults to /home/<sftp_username>/ftp from roles/sftp/defaults/main.yml.
+          - It is always the chroot root (sftp_chroot is a fixed internal variable), owned by root:root 0755, and a writable upload/ subdirectory owned by the user is created inside it.
+        type: path
+      sftp_enable_password:
+        description:
+          - Whether password authentication is allowed for this user in the sshd Match block.
+          - Defaults to false; at least one of sftp_enable_password / sftp_enable_key must be enabled, otherwise the user cannot log in at all.
+        type: bool
+        default: false
+      sftp_password:
+        description:
+          - Login password applied when sftp_enable_password is true.
+          - Empty (default) generates a random password at runtime; the random value is never printed, stored in the fact file, or logged, so password login only becomes usable after the password is specified explicitly via install/update.
+          - Never written to the fact file, logs, or error messages.
+        type: str
+        default: ""
+      sftp_enable_key:
+        description:
+          - Whether public key authentication is allowed for this user in the sshd Match block.
+        type: bool
+        default: true
+      sftp_public_key_file:
+        description:
+          - Path of an OpenSSH public key file on the control node; its content is installed as the user's authorized_keys.
+          - Required when sftp_enable_key is true; an absolute path is recommended.
+        type: path
+        default: ""

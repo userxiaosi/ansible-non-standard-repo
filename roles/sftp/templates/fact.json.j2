@@ -1,0 +1,31 @@
+{#- Local fact exposed as ansible_local[sftp_fact_name] for other playbooks. -#}
+{%- set run_info = {
+      'Username': sftp_username,
+      'LoginShell': sftp_user_shell,
+      'UserHome': sftp_user_home,
+      'FtpDir': sftp_ftp_dir,
+      'ChrootEnabled': sftp_chroot | bool,
+      'UploadDir': (sftp_ftp_dir ~ '/upload') if (sftp_chroot | bool) else '',
+      'SshdConfigFile': sftp_sshd_config_dir ~ '/sftp-' ~ sftp_username ~ '.conf',
+      'SshdService': sftp_sshd_service,
+      'PasswordAuthEnabled': sftp_enable_password | bool,
+      'PublicKeyAuthEnabled': sftp_enable_key | bool
+} -%}
+{%- set output = {
+      'Username': sftp_username,
+      'FtpDir': sftp_ftp_dir,
+      'UploadDir': (sftp_ftp_dir ~ '/upload') if (sftp_chroot | bool) else '',
+      'SshdConfigFile': sftp_sshd_config_dir ~ '/sftp-' ~ sftp_username ~ '.conf'
+} -%}
+{%- set notify = [
+      {'name': 'Reload ' ~ sftp_sshd_service ~ ' service',
+       'describe': '重载 sshd 以加载或移除 sftp-' ~ sftp_username ~ '.conf'}
+] -%}
+{{
+  {
+    'Action': sftp_action,
+    'RunInfo': sftp_fact_baseline.get('RunInfo', run_info),
+    'OutPut': sftp_fact_baseline.get('OutPut', output),
+    'Notify': sftp_fact_baseline.get('Notify', notify)
+  } | to_nice_json(indent=2)
+}}

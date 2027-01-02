@@ -1,0 +1,12 @@
+---
+sftp_valid_actions:
+  - install
+  - update
+  - remove
+  - delete
+sftp_username: "{{ sftp_fact_name }}"
+sftp_user_home: "/home/{{ sftp_username }}"
+sftp_chroot: true
+sftp_user_shell: "/usr/sbin/nologin"
+sftp_sshd_service: "sshd"
+sftp_sshd_config_dir: "/etc/ssh/sshd_config.d"

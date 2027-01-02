@@ -1,0 +1,3 @@
+---
+- name: "Reload {{ sftp_sshd_service | default('sshd') }} service"
+  ansible.builtin.include_tasks: reload.yml

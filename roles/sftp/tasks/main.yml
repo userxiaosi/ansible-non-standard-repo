@@ -1,0 +1,314 @@
+---
+- name: Resolve current fact {{ sftp_fact_name }}
+  ansible.builtin.set_fact:
+    sftp_current_fact: "{{ (ansible_local | default({})).get(sftp_fact_name, none) }}"
+
+- name: Validate current fact {{ sftp_fact_name }} before install
+  ansible.builtin.assert:
+    that:
+      - sftp_current_fact is none or (sftp_current_fact is mapping and sftp_current_fact.Action is defined)
+      - sftp_current_fact is none or (sftp_current_fact is mapping and sftp_current_fact.get('Action') in sftp_valid_actions)
+    fail_msg: >-
+      Invalid local fact '{{ sftp_fact_name }}' on {{ inventory_hostname }}:
+      {{ sftp_current_fact | to_json }}; expected a JSON object with
+      top-level Action in {{ sftp_valid_actions | join(', ') }}.
+  when: sftp_action == 'install'
+
+- name: Determine whether SFTP user {{ sftp_username }} is already deployed
+  ansible.builtin.set_fact:
+    sftp_already_installed: >-
+      {{ (sftp_action == 'install'
+          and sftp_current_fact is not none
+          and sftp_current_fact.Action in ['install', 'update']) | bool }}
+
+- name: Validate SFTP user name {{ sftp_username }}
+  ansible.builtin.assert:
+    that:
+      - sftp_username is match('^[a-z_][a-z0-9_-]*$')
+    fail_msg: >-
+      Invalid sftp_username '{{ sftp_username }}'; expected a lowercase Linux
+      user name matching ^[a-z_][a-z0-9_-]*$ because it is also used as the
+      sshd drop-in file name suffix and the local fact name.
+  when: not sftp_already_installed
+
+- name: Validate authentication settings for {{ sftp_username }}
+  ansible.builtin.assert:
+    that:
+      - sftp_enable_password or sftp_enable_key
+      - not sftp_enable_key or (sftp_public_key_file | length > 0)
+    fail_msg: >-
+      Invalid authentication settings for SFTP user '{{ sftp_username }}':
+      at least one of sftp_enable_password / sftp_enable_key must be enabled,
+      and sftp_public_key_file must be set when sftp_enable_key is true.
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+
+- name: Read public key file for {{ sftp_username }}
+  ansible.builtin.set_fact:
+    sftp_public_key_content: "{{ lookup('ansible.builtin.file', sftp_public_key_file, errors='ignore') }}"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - sftp_enable_key
+
+- name: Assert public key file for {{ sftp_username }} is readable and not empty
+  ansible.builtin.assert:
+    that:
+      - sftp_public_key_content | default('', true) | trim | length > 0
+    fail_msg: >-
+      Public key file '{{ sftp_public_key_file }}' for SFTP user
+      '{{ sftp_username }}' is missing or empty on the control node;
+      provide a readable OpenSSH public key file.
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - sftp_enable_key
+
+- name: Ensure sshd loads the drop-in directory before install
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -E
+      - '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d'
+      - /etc/ssh/sshd_config
+  register: sftp_sshd_include_check
+  changed_when: false
+  failed_when: false
+  when:
+    - not sftp_already_installed
+    - sftp_action == 'install'
+
+- name: Assert sshd drop-in include before install
+  ansible.builtin.assert:
+    that:
+      - sftp_sshd_include_check.rc | default(1) == 0
+    fail_msg: >-
+      /etc/ssh/sshd_config on {{ inventory_hostname }} does not include
+      /etc/ssh/sshd_config.d; add "Include /etc/ssh/sshd_config.d/*.conf"
+      before installing, otherwise the SFTP drop-in config would never be
+      loaded by sshd.
+  when:
+    - not sftp_already_installed
+    - sftp_action == 'install'
+
+- name: Resolve password for {{ sftp_username }} when password auth is enabled
+  ansible.builtin.set_fact:
+    sftp_effective_password: >-
+      {{ sftp_password
+         if sftp_password | length > 0
+         else lookup('ansible.builtin.password', '/dev/null', length=20) }}
+  no_log: true
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - sftp_enable_password
+
+- name: Create or update SFTP user {{ sftp_username }}
+  ansible.builtin.user:
+    name: "{{ sftp_username }}"
+    home: "{{ sftp_user_home }}"
+    shell: "{{ sftp_user_shell }}"
+    create_home: true
+    password: "{{ (sftp_effective_password | password_hash('sha512', sftp_username)) if sftp_enable_password else '!' }}"
+  no_log: true
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+
+- name: Ensure home directory of {{ sftp_username }} is root-owned for chroot
+  ansible.builtin.file:
+    path: "{{ sftp_user_home }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - sftp_chroot
+
+- name: Ensure SFTP directory {{ sftp_ftp_dir }} exists
+  ansible.builtin.file:
+    path: "{{ sftp_ftp_dir }}"
+    state: directory
+    owner: "{{ 'root' if sftp_chroot else sftp_username }}"
+    group: "{{ 'root' if sftp_chroot else sftp_username }}"
+    mode: "0755"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+
+- name: Ensure writable upload subdirectory under {{ sftp_ftp_dir }}
+  ansible.builtin.file:
+    path: "{{ sftp_ftp_dir }}/upload"
+    state: directory
+    owner: "{{ sftp_username }}"
+    group: "{{ sftp_username }}"
+    mode: "0755"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - sftp_chroot
+
+- name: Resolve chroot path components of {{ sftp_ftp_dir }}
+  ansible.builtin.set_fact:
+    sftp_chroot_components: >-
+      {%- set parts = (sftp_ftp_dir ~ '/').split('/') | reject('equalto', '') | list -%}
+      {%- set components = namespace(paths=[]) -%}
+      {%- for part in parts -%}
+      {%- set components.paths = components.paths + ['/' ~ (parts[: loop.index] | join('/'))] -%}
+      {%- endfor -%}
+      {{ components.paths }}
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - sftp_chroot
+
+- name: Stat chroot path components of {{ sftp_ftp_dir }}
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ sftp_chroot_components }}"
+  register: sftp_chroot_component_stats
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - sftp_chroot
+
+- name: Assert chroot path components are root-owned and not group/world writable
+  ansible.builtin.assert:
+    that:
+      - sftp_chroot_component_stats.results | map(attribute='stat.exists') | select('equalto', false) | list | length == 0
+      - sftp_chroot_component_stats.results | selectattr('stat.exists') | map(attribute='stat.pw_name') | unique | list == ['root']
+      - sftp_chroot_component_stats.results | selectattr('stat.exists') | map(attribute='stat.mode') | select('match', '.*[2367][2367]$') | list | length == 0
+    fail_msg: >-
+      ChrootDirectory '{{ sftp_ftp_dir }}' for SFTP user '{{ sftp_username }}'
+      has path components on {{ inventory_hostname }} that are not root-owned
+      or are group/world writable; sshd would refuse the SFTP session.
+      Fix the ownership and modes of every component of '{{ sftp_ftp_dir }}'.
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - sftp_chroot
+
+- name: Ensure .ssh directory for {{ sftp_username }}
+  ansible.builtin.file:
+    path: "{{ sftp_user_home }}/.ssh"
+    state: directory
+    owner: "{{ sftp_username }}"
+    group: "{{ sftp_username }}"
+    mode: "0700"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - sftp_enable_key
+
+- name: Install authorized public keys for {{ sftp_username }}
+  ansible.builtin.copy:
+    content: "{{ sftp_public_key_content }}"
+    dest: "{{ sftp_user_home }}/.ssh/authorized_keys"
+    owner: "{{ sftp_username }}"
+    group: "{{ sftp_username }}"
+    mode: "0600"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - sftp_enable_key
+
+- name: Remove authorized keys of {{ sftp_username }} when key auth is disabled
+  ansible.builtin.file:
+    path: "{{ sftp_user_home }}/.ssh/authorized_keys"
+    state: absent
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+    - not sftp_enable_key
+
+- name: Resolve {{ sftp_fact_name }} fact baseline
+  ansible.builtin.set_fact:
+    sftp_fact_baseline: >-
+      {{ sftp_current_fact
+         if (sftp_action == 'remove'
+             and sftp_current_fact is mapping
+             and 'OutPut' in sftp_current_fact)
+         else {} }}
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update', 'remove']
+
+- name: Ensure sshd drop-in directory {{ sftp_sshd_config_dir }} exists
+  ansible.builtin.file:
+    path: "{{ sftp_sshd_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+
+- name: Render sshd drop-in config for {{ sftp_username }}
+  ansible.builtin.template:
+    src: sshd.conf.j2
+    dest: "{{ sftp_sshd_config_dir }}/sftp-{{ sftp_username }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  register: sftp_sshd_config_result
+  notify: "Reload {{ sftp_sshd_service }} service"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+
+- name: Remove sshd drop-in config for {{ sftp_username }}
+  ansible.builtin.file:
+    path: "{{ sftp_sshd_config_dir }}/sftp-{{ sftp_username }}.conf"
+    state: absent
+  register: sftp_sshd_config_removed
+  notify: "Reload {{ sftp_sshd_service }} service"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['remove', 'delete']
+
+- name: Remove SFTP user {{ sftp_username }}
+  ansible.builtin.user:
+    name: "{{ sftp_username }}"
+    state: absent
+    remove: true
+  when:
+    - not sftp_already_installed
+    - sftp_action == 'delete'
+
+- name: Delete SFTP directory {{ sftp_ftp_dir }}
+  ansible.builtin.file:
+    path: "{{ sftp_ftp_dir }}"
+    state: absent
+  when:
+    - not sftp_already_installed
+    - sftp_action == 'delete'
+
+- name: Ensure fact directory {{ sftp_fact_path }} exists
+  ansible.builtin.file:
+    path: "{{ sftp_fact_path }}"
+    state: directory
+    mode: "0755"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update', 'remove']
+
+- name: Record fact {{ sftp_fact_name }}
+  ansible.builtin.template:
+    src: fact.json.j2
+    dest: "{{ sftp_fact_path }}/{{ sftp_fact_name }}.fact"
+    mode: "0644"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update', 'remove']
+
+- name: Remove fact {{ sftp_fact_name }}
+  ansible.builtin.file:
+    path: "{{ sftp_fact_path }}/{{ sftp_fact_name }}.fact"
+    state: absent
+  when:
+    - not sftp_already_installed
+    - sftp_action == 'delete'

@@ -1,0 +1,15 @@
+# Managed by ansible (sftp role) for user {{ sftp_username }}. Do not edit manually; changes are overwritten.
+Match User {{ sftp_username }}
+{% if sftp_chroot | bool %}
+    ChrootDirectory {{ sftp_ftp_dir }}
+    ForceCommand internal-sftp -d /
+{% else %}
+    ForceCommand internal-sftp -d {{ sftp_ftp_dir }}
+{% endif %}
+    AllowTcpForwarding no
+    X11Forwarding no
+    AllowAgentForwarding no
+    PermitTunnel no
+    PasswordAuthentication {{ 'yes' if sftp_enable_password | bool else 'no' }}
+    KbdInteractiveAuthentication no
+    PubkeyAuthentication {{ 'yes' if sftp_enable_key | bool else 'no' }}

@@ -1,0 +1,7 @@
+---
+- name: Deploy SFTP user
+  hosts: all
+  gather_facts: true
+  validate_argspec: true
+  roles:
+    - role: sftp

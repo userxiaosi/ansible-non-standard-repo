@@ -1,0 +1,12 @@
+---
+- name: Validate sshd configuration on {{ inventory_hostname }}
+  ansible.builtin.command:
+    argv:
+      - sshd
+      - -t
+  changed_when: false
+
+- name: Reload {{ sftp_sshd_service | default('sshd') }} service
+  ansible.builtin.systemd_service:
+    name: "{{ sftp_sshd_service | default('sshd') }}"
+    state: reloaded

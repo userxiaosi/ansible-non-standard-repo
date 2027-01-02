@@ -1,0 +1,32 @@
+---
+argument_specs:
+  Deploy SFTP user:
+    description: Create an SFTP-only Linux user served by OpenSSH internal-sftp and record the deployment state in a local JSON fact.
+    options:
+      ap_action:
+        description: Deployment action passed to the sftp role.
+        type: str
+        required: true
+        choices: [install, update, remove, delete]
+      ap_fact_path:
+        description: Directory used to collect and write local JSON facts on the target host.
+        type: path
+      sftp_fact_name:
+        description: Name of the local JSON fact for the sftp role, without the .fact extension; it is also the Linux user name created for SFTP access.
+        type: str
+        required: true
+      sftp_ftp_dir:
+        description: Directory served for upload and download; defaults to /home/<sftp_username>/ftp.
+        type: path
+      sftp_enable_password:
+        description: Whether password authentication is enabled for the user; defaults to false.
+        type: bool
+      sftp_password:
+        description: Login password applied when sftp_enable_password is true; an empty value generates an undisclosed random password.
+        type: str
+      sftp_enable_key:
+        description: Whether public key authentication is enabled for the user; defaults to true.
+        type: bool
+      sftp_public_key_file:
+        description: Path of an OpenSSH public key file on the control node, required when sftp_enable_key is true.
+        type: path

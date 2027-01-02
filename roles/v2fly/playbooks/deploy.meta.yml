@@ -1,0 +1,45 @@
+---
+argument_specs:
+  Deploy v2fly with Docker Compose:
+    description: Deploy v2fly in Docker with Docker Compose v2 and record deployment state in a local JSON fact.
+    options:
+      ap_action:
+        description: Deployment action passed to the v2fly role.
+        type: str
+        required: true
+        choices: [install, update, remove, delete]
+      ap_fact_path:
+        description: Directory used to collect and write local JSON facts on the target host.
+        type: path
+      v2fly_fact_name:
+        description: Name of the local JSON fact for the v2fly role, without the .fact extension.
+        type: str
+        required: true
+      v2fly_image:
+        description: v2fly container image to deploy.
+        type: str
+      v2fly_container_name:
+        description: Docker container name for the v2fly service, also used as the default data directory name and Compose project name.
+        type: str
+      v2fly_data_dir:
+        description: Host directory holding the compose file and persistent v2fly data; defaults to /data/container/<v2fly_container_name>.
+        type: path
+      v2fly_project_name:
+        description: Docker Compose project name; defaults to v2fly_container_name.
+        type: str
+      v2fly_listen_port:
+        description: TCP port on which v2fly listens inside the container, mapped 1:1 to the same host port.
+        type: int
+      v2fly_labels:
+        description: Additional or overriding container labels merged over v2fly_default_labels.
+        type: list
+        elements: dict
+        options:
+          key:
+            description: Label key.
+            type: str
+            required: true
+          value:
+            description: Label value; an empty string is allowed.
+            type: str
+            required: true

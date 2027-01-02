@@ -1,0 +1,231 @@
+---
+- name: Resolve current fact {{ v2fly_fact_name }}
+  ansible.builtin.set_fact:
+    v2fly_current_fact: "{{ (ansible_local | default({})).get(v2fly_fact_name, none) }}"
+
+- name: Validate current fact {{ v2fly_fact_name }} before install
+  ansible.builtin.assert:
+    that:
+      - v2fly_current_fact is none or (v2fly_current_fact is mapping and v2fly_current_fact.Action is defined)
+      - v2fly_current_fact is none or (v2fly_current_fact is mapping and v2fly_current_fact.get('Action') in v2fly_valid_actions)
+    fail_msg: >-
+      Invalid local fact '{{ v2fly_fact_name }}' on {{ inventory_hostname }}:
+      {{ v2fly_current_fact | to_json }}; expected a JSON object with
+      top-level Action in {{ v2fly_valid_actions | join(', ') }}.
+  when: v2fly_action == 'install'
+
+- name: Determine whether {{ v2fly_container_name }} is already installed
+  ansible.builtin.set_fact:
+    v2fly_already_installed: >-
+      {{ (v2fly_action == 'install'
+          and v2fly_current_fact is not none
+          and v2fly_current_fact.Action in ['install', 'update']) | bool }}
+
+- name: Inspect existing container {{ v2fly_container_name }}
+  community.docker.docker_container_info:
+    name: "{{ v2fly_container_name }}"
+  register: v2fly_existing_container
+  when:
+    - not v2fly_already_installed
+    - v2fly_action == 'install'
+
+- name: Resolve compose project of existing container {{ v2fly_container_name }}
+  ansible.builtin.set_fact:
+    v2fly_existing_container_project: >-
+      {{ (((v2fly_existing_container.container | default({}, true)).get('Config') | default({}, true)).get('Labels') | default({}, true)).get('com.docker.compose.project', none) }}
+  when:
+    - not v2fly_already_installed
+    - v2fly_action == 'install'
+
+- name: Assert no foreign container uses name {{ v2fly_container_name }}
+  ansible.builtin.assert:
+    that:
+      - not v2fly_existing_container.exists or v2fly_existing_container_project == v2fly_project_name
+    fail_msg: >-
+      Container '{{ v2fly_container_name }}' already exists on {{ inventory_hostname }}
+      under Compose project '{{ v2fly_existing_container_project | default('none', true) }}',
+      which does not match '{{ v2fly_project_name }}'.
+      Use a different v2fly_container_name/v2fly_project_name
+      or remove the conflicting container before install.
+  when:
+    - not v2fly_already_installed
+    - v2fly_action == 'install'
+
+- name: Collect host listening TCP ports
+  ansible.builtin.command:
+    argv:
+      - ss
+      - -H
+      - -lnt
+  register: v2fly_listening_sockets
+  changed_when: false
+  when:
+    - not v2fly_already_installed
+    - v2fly_action == 'install'
+
+- name: Resolve requested, listening and owned TCP ports
+  ansible.builtin.set_fact:
+    v2fly_requested_port: "{{ v2fly_listen_port | int }}"
+    v2fly_listening_ports: >-
+      {{ v2fly_listening_sockets.stdout_lines
+         | map('regex_search', '^[^ ]+ +[^ ]+ +[^ ]+ +[^ ]+:([0-9]+) ', '\\1')
+         | select
+         | map('first')
+         | map('int')
+         | unique
+         | list }}
+    v2fly_owned_ports: >-
+      {{ (((v2fly_existing_container.container | default({}, true)).get('NetworkSettings') | default({}, true)).get('Ports') | default({}, true))
+         | dict2items
+         | selectattr('value')
+         | subelements('value')
+         | map(attribute='1.HostPort')
+         | select('string')
+         | map('int')
+         | unique
+         | list
+         if v2fly_existing_container_project == v2fly_project_name
+         else [] }}
+  when:
+    - not v2fly_already_installed
+    - v2fly_action == 'install'
+
+- name: Assert no host port conflict before install
+  ansible.builtin.assert:
+    that:
+      - v2fly_requested_port | int >= 1
+      - v2fly_requested_port | int <= 65535
+      - (v2fly_requested_port | int) not in v2fly_listening_ports or (v2fly_requested_port | int) in v2fly_owned_ports
+    fail_msg: >-
+      Container '{{ v2fly_container_name }}' requested host port {{ v2fly_requested_port }}
+      is invalid or already in use on {{ inventory_hostname }};
+      listening ports: {{ v2fly_listening_ports | join(', ') }},
+      owned ports: {{ v2fly_owned_ports | join(', ') }}.
+      Change v2fly_listen_port or stop the conflicting process/container before install.
+  when:
+    - not v2fly_already_installed
+    - v2fly_action == 'install'
+
+- name: Resolve {{ v2fly_container_name }} fact runtime state
+  ansible.builtin.set_fact:
+    v2fly_effective_labels: >-
+      {{ ((v2fly_default_labels + v2fly_labels)
+          | items2dict
+          | combine({'ManagedBy': 'ansible'}))
+         | dict2items }}
+    v2fly_fact_run_info:
+      DeploymentMode: "docker_compose_v2"
+      ContainerName: "{{ v2fly_container_name }}"
+      ComposeProject: "{{ v2fly_project_name }}"
+      ComposeFile: "{{ v2fly_data_dir }}/docker-compose.yml"
+      Image: "{{ v2fly_image }}"
+      RestartPolicy: "unless-stopped"
+      PortMappings:
+        - HostPort: "{{ v2fly_listen_port | int }}"
+          ContainerPort: "{{ v2fly_listen_port | int }}"
+          Protocol: "tcp"
+      VolumeMappings:
+        - HostPath: "{{ v2fly_data_dir }}/config"
+          ContainerPath: "{{ v2fly_config_dir }}"
+          ReadOnly: false
+    v2fly_fact_output:
+      ListenPort: "{{ v2fly_listen_port | int }}"
+      ConfigHostDir: "{{ v2fly_data_dir }}/config"
+      ConfigContainerPath: "{{ v2fly_config_dir }}"
+    v2fly_fact_notify:
+      - name: "Restart {{ v2fly_container_name | default('v2fly') }} container"
+        describe: "重启 {{ v2fly_container_name | default('v2fly') }} 容器以加载新增或变更的 v2fly 配置"
+    v2fly_fact_baseline: >-
+      {{ v2fly_current_fact
+         if (v2fly_action == 'remove'
+             and v2fly_current_fact is mapping
+             and 'OutPut' in v2fly_current_fact)
+         else {} }}
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['install', 'update', 'remove']
+
+- name: Ensure {{ v2fly_container_name }} config directory exists
+  ansible.builtin.file:
+    path: "{{ v2fly_data_dir }}/config"
+    state: directory
+    mode: "0755"
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['install', 'update']
+
+- name: Render {{ v2fly_container_name }} docker compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ v2fly_data_dir }}/docker-compose.yml"
+    mode: "0644"
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['install', 'update']
+
+- name: Start {{ v2fly_container_name }} compose project
+  community.docker.docker_compose_v2:
+    project_src: "{{ v2fly_data_dir }}"
+    project_name: "{{ v2fly_project_name }}"
+    state: present
+    pull: always
+    recreate: "{{ 'always' if v2fly_action == 'update' else 'auto' }}"
+  register: v2fly_compose_result
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['install', 'update']
+
+- name: Check {{ v2fly_container_name }} docker compose file
+  ansible.builtin.stat:
+    path: "{{ v2fly_data_dir }}/docker-compose.yml"
+  register: v2fly_compose_file
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['remove', 'delete']
+
+- name: Stop and remove {{ v2fly_container_name }} compose project
+  community.docker.docker_compose_v2:
+    project_src: "{{ v2fly_data_dir }}"
+    project_name: "{{ v2fly_project_name }}"
+    state: absent
+    remove_volumes: false
+  register: v2fly_compose_result
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['remove', 'delete']
+    - v2fly_compose_file is defined
+    - v2fly_compose_file.stat.exists
+
+- name: Delete {{ v2fly_container_name }} host data directory
+  ansible.builtin.file:
+    path: "{{ v2fly_data_dir }}"
+    state: absent
+  when:
+    - not v2fly_already_installed
+    - v2fly_action == 'delete'
+
+- name: Ensure fact directory {{ v2fly_fact_path }} exists
+  ansible.builtin.file:
+    path: "{{ v2fly_fact_path }}"
+    state: directory
+    mode: "0755"
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['install', 'update', 'remove']
+
+- name: Record fact {{ v2fly_fact_name }}
+  ansible.builtin.template:
+    src: fact.json.j2
+    dest: "{{ v2fly_fact_path }}/{{ v2fly_fact_name }}.fact"
+    mode: "0644"
+  when:
+    - not v2fly_already_installed
+    - v2fly_action in ['install', 'update', 'remove']
+
+- name: Remove fact {{ v2fly_fact_name }}
+  ansible.builtin.file:
+    path: "{{ v2fly_fact_path }}/{{ v2fly_fact_name }}.fact"
+    state: absent
+  when:
+    - not v2fly_already_installed
+    - v2fly_action == 'delete'

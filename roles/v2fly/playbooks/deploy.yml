@@ -1,0 +1,7 @@
+---
+- name: Deploy v2fly with Docker Compose
+  hosts: all
+  gather_facts: true
+  validate_argspec: true
+  roles:
+    - role: v2fly

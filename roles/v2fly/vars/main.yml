@@ -1,0 +1,21 @@
+---
+v2fly_valid_actions:
+  - install
+  - update
+  - remove
+  - delete
+v2fly_config_dir: /etc/v2ray
+v2fly_config_file: /etc/v2ray/config.json
+v2fly_default_labels:
+  - key: Team
+    value: ""
+  - key: Environment
+    value: "Development"
+  - key: Project
+    value: ""
+  - key: Application
+    value: ""
+  - key: CostCenter
+    value: ""
+  - key: ManagedBy
+    value: "ansible"

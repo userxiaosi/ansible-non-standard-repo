@@ -1,0 +1,13 @@
+---
+services:
+  v2fly:
+    image: "{{ v2fly_image }}"
+    container_name: "{{ v2fly_container_name }}"
+    restart: unless-stopped
+    command: ["run", "-c", "{{ v2fly_config_file }}"]
+    labels:
+{{ (v2fly_effective_labels | default(v2fly_default_labels, true) | items2dict | to_nice_yaml(indent=2) | trim) | indent(6, true) }}
+    ports:
+      - "{{ v2fly_listen_port }}:{{ v2fly_listen_port }}"
+    volumes:
+      - "./config:{{ v2fly_config_dir }}"

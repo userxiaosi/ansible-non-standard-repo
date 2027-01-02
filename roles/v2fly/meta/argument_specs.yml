@@ -1,0 +1,65 @@
+---
+argument_specs:
+  main:
+    short_description: Deploy v2fly in Docker with Docker Compose v2.
+    description:
+      - Manages the v2fly container with community.docker.docker_compose_v2 on a host where Docker and the Compose v2 plugin are already installed and running.
+      - Records deployment state in a JSON local fact and skips repeated installs.
+    options:
+      v2fly_action:
+        description:
+          - Deployment action for the v2fly role.
+          - Defaults to ap_action from roles/v2fly/defaults/main.yml.
+        type: str
+        choices: [install, update, remove, delete]
+      v2fly_fact_name:
+        description:
+          - Name of the local JSON fact file without the .fact extension.
+          - Must be specified explicitly by the calling play.
+        type: str
+        required: true
+      v2fly_fact_path:
+        description:
+          - Directory holding local JSON facts on the target host.
+          - Defaults to ap_fact_path, or /etc/ansible/facts.d when ap_fact_path is unset.
+        type: path
+      v2fly_image:
+        description: v2fly container image to deploy.
+        type: str
+        default: "v2fly/v2fly-core:v5.41.0"
+      v2fly_container_name:
+        description: Docker container name for the v2fly service.
+        type: str
+        default: "v2fly"
+      v2fly_data_dir:
+        description:
+          - Host directory holding the compose file and persistent v2fly data.
+          - Defaults to /data/container/<v2fly_container_name> from roles/v2fly/defaults/main.yml.
+        type: path
+      v2fly_project_name:
+        description:
+          - Docker Compose project name.
+          - Defaults to v2fly_container_name from roles/v2fly/defaults/main.yml.
+        type: str
+      v2fly_listen_port:
+        description:
+          - TCP port on which v2fly listens inside the container, mapped 1:1 to the same host port.
+          - The v2fly config.json inbound must bind to this port.
+        type: int
+        default: 10086
+      v2fly_labels:
+        description:
+          - Additional or overriding container labels supplied by the caller as a list of key/value mappings.
+          - Merged with v2fly_default_labels; caller values take precedence except ManagedBy, which is fixed to ansible.
+        type: list
+        elements: dict
+        default: []
+        options:
+          key:
+            description: Label key.
+            type: str
+            required: true
+          value:
+            description: Label value; an empty string is allowed.
+            type: str
+            required: true

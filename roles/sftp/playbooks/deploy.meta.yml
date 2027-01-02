@@ -16,7 +16,7 @@ argument_specs:
         type: str
         required: true
       sftp_ftp_dir:
-        description: Directory served for upload and download; defaults to /home/<sftp_username>/ftp.
+        description: Directory the SFTP user uploads to and downloads from; defaults to /home/<sftp_username>/sftp/shared. Its parent directory becomes the sshd ChrootDirectory.
         type: path
       sftp_enable_password:
         description: Whether password authentication is enabled for the user; defaults to false.

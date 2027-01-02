@@ -3,9 +3,8 @@
       'Username': sftp_username,
       'LoginShell': sftp_user_shell,
       'UserHome': sftp_user_home,
-      'FtpDir': sftp_ftp_dir,
-      'ChrootEnabled': sftp_chroot | bool,
-      'UploadDir': (sftp_ftp_dir ~ '/upload') if (sftp_chroot | bool) else '',
+      'ChrootDir': sftp_chroot_dir,
+      'FtpDir': sftp_ftp_dir_normalized,
       'SshdConfigFile': sftp_sshd_config_dir ~ '/sftp-' ~ sftp_username ~ '.conf',
       'SshdService': sftp_sshd_service,
       'PasswordAuthEnabled': sftp_enable_password | bool,
@@ -13,8 +12,8 @@
 } -%}
 {%- set output = {
       'Username': sftp_username,
-      'FtpDir': sftp_ftp_dir,
-      'UploadDir': (sftp_ftp_dir ~ '/upload') if (sftp_chroot | bool) else '',
+      'ChrootDir': sftp_chroot_dir,
+      'FtpDir': sftp_ftp_dir_normalized,
       'SshdConfigFile': sftp_sshd_config_dir ~ '/sftp-' ~ sftp_username ~ '.conf'
 } -%}
 {%- set notify = [

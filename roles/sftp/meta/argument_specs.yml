@@ -25,9 +25,9 @@ argument_specs:
         type: path
       sftp_ftp_dir:
         description:
-          - Directory served to the user for upload and download.
-          - Defaults to /home/<sftp_username>/ftp from roles/sftp/defaults/main.yml.
-          - It is always the chroot root (sftp_chroot is a fixed internal variable), owned by root:root 0755, and a writable upload/ subdirectory owned by the user is created inside it.
+          - Directory the SFTP user uploads to and downloads from; owned by the user and fully writable.
+          - Defaults to /home/<sftp_username>/sftp/shared from roles/sftp/defaults/main.yml.
+          - Trailing slashes are stripped before use; the parent of the normalized path becomes the sshd ChrootDirectory (root:root 0755) and the user lands directly in this directory on login.
         type: path
       sftp_enable_password:
         description:

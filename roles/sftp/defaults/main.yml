@@ -1,7 +1,7 @@
 ---
 sftp_action: "{{ ap_action }}"
 sftp_fact_path: "{{ ap_fact_path | default('/etc/ansible/facts.d') }}"
-sftp_ftp_dir: "/home/{{ sftp_username }}/ftp"
+sftp_ftp_dir: "/home/{{ sftp_username }}/sftp/shared"
 sftp_enable_password: false
 sftp_password: ""
 sftp_enable_key: true

@@ -31,6 +31,18 @@
       sshd drop-in file name suffix and the local fact name.
   when: not sftp_already_installed
 
+- name: Validate SFTP directory {{ sftp_ftp_dir }}
+  ansible.builtin.assert:
+    that:
+      - sftp_ftp_dir_normalized != '/'
+      - sftp_chroot_dir != sftp_ftp_dir_normalized
+    fail_msg: >-
+      Invalid sftp_ftp_dir '{{ sftp_ftp_dir }}'; the normalized path
+      '{{ sftp_ftp_dir_normalized }}' must not be the filesystem root
+      because its parent directory '{{ sftp_chroot_dir }}' is used as the
+      sshd ChrootDirectory.
+  when: not sftp_already_installed
+
 - name: Validate authentication settings for {{ sftp_username }}
   ansible.builtin.assert:
     that:
@@ -116,6 +128,30 @@
     - not sftp_already_installed
     - sftp_action in ['install', 'update']
 
+- name: Resolve chroot path components of {{ sftp_chroot_dir }}
+  ansible.builtin.set_fact:
+    sftp_chroot_components: >-
+      {%- set parts = (sftp_chroot_dir ~ '/').split('/') | reject('equalto', '') | list -%}
+      {%- set components = namespace(paths=[]) -%}
+      {%- for part in parts -%}
+      {%- set components.paths = components.paths + ['/' ~ (parts[: loop.index] | join('/'))] -%}
+      {%- endfor -%}
+      {{ components.paths }}
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+
+- name: Ensure chroot directory {{ sftp_chroot_dir }} is root-owned
+  ansible.builtin.file:
+    path: "{{ sftp_chroot_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when:
+    - not sftp_already_installed
+    - sftp_action in ['install', 'update']
+
 - name: Ensure home directory of {{ sftp_username }} is root-owned for chroot
   ansible.builtin.file:
     path: "{{ sftp_user_home }}"
@@ -126,22 +162,12 @@
   when:
     - not sftp_already_installed
     - sftp_action in ['install', 'update']
-    - sftp_chroot
+    - sftp_user_home in sftp_chroot_components
+    - sftp_user_home != sftp_chroot_dir
 
-- name: Ensure SFTP directory {{ sftp_ftp_dir }} exists
+- name: Ensure writable SFTP directory {{ sftp_ftp_dir_normalized }} exists
   ansible.builtin.file:
-    path: "{{ sftp_ftp_dir }}"
-    state: directory
-    owner: "{{ 'root' if sftp_chroot else sftp_username }}"
-    group: "{{ 'root' if sftp_chroot else sftp_username }}"
-    mode: "0755"
-  when:
-    - not sftp_already_installed
-    - sftp_action in ['install', 'update']
-
-- name: Ensure writable upload subdirectory under {{ sftp_ftp_dir }}
-  ansible.builtin.file:
-    path: "{{ sftp_ftp_dir }}/upload"
+    path: "{{ sftp_ftp_dir_normalized }}"
     state: directory
     owner: "{{ sftp_username }}"
     group: "{{ sftp_username }}"
@@ -149,23 +175,8 @@
   when:
     - not sftp_already_installed
     - sftp_action in ['install', 'update']
-    - sftp_chroot
 
-- name: Resolve chroot path components of {{ sftp_ftp_dir }}
-  ansible.builtin.set_fact:
-    sftp_chroot_components: >-
-      {%- set parts = (sftp_ftp_dir ~ '/').split('/') | reject('equalto', '') | list -%}
-      {%- set components = namespace(paths=[]) -%}
-      {%- for part in parts -%}
-      {%- set components.paths = components.paths + ['/' ~ (parts[: loop.index] | join('/'))] -%}
-      {%- endfor -%}
-      {{ components.paths }}
-  when:
-    - not sftp_already_installed
-    - sftp_action in ['install', 'update']
-    - sftp_chroot
-
-- name: Stat chroot path components of {{ sftp_ftp_dir }}
+- name: Stat chroot path components of {{ sftp_chroot_dir }}
   ansible.builtin.stat:
     path: "{{ item }}"
   loop: "{{ sftp_chroot_components }}"
@@ -173,7 +184,6 @@
   when:
     - not sftp_already_installed
     - sftp_action in ['install', 'update']
-    - sftp_chroot
 
 - name: Assert chroot path components are root-owned and not group/world writable
   ansible.builtin.assert:
@@ -182,14 +192,14 @@
       - sftp_chroot_component_stats.results | selectattr('stat.exists') | map(attribute='stat.pw_name') | unique | list == ['root']
       - sftp_chroot_component_stats.results | selectattr('stat.exists') | map(attribute='stat.mode') | select('match', '.*[2367][2367]$') | list | length == 0
     fail_msg: >-
-      ChrootDirectory '{{ sftp_ftp_dir }}' for SFTP user '{{ sftp_username }}'
-      has path components on {{ inventory_hostname }} that are not root-owned
-      or are group/world writable; sshd would refuse the SFTP session.
-      Fix the ownership and modes of every component of '{{ sftp_ftp_dir }}'.
+      ChrootDirectory '{{ sftp_chroot_dir }}' for SFTP user
+      '{{ sftp_username }}' has path components on {{ inventory_hostname }}
+      that are not root-owned or are group/world writable; sshd would refuse
+      the SFTP session. Fix the ownership and modes of every component of
+      '{{ sftp_chroot_dir }}'.
   when:
     - not sftp_already_installed
     - sftp_action in ['install', 'update']
-    - sftp_chroot
 
 - name: Ensure .ssh directory for {{ sftp_username }}
   ansible.builtin.file:
@@ -279,9 +289,9 @@
     - not sftp_already_installed
     - sftp_action == 'delete'
 
-- name: Delete SFTP directory {{ sftp_ftp_dir }}
+- name: Delete SFTP directory {{ sftp_ftp_dir_normalized }}
   ansible.builtin.file:
-    path: "{{ sftp_ftp_dir }}"
+    path: "{{ sftp_ftp_dir_normalized }}"
     state: absent
   when:
     - not sftp_already_installed

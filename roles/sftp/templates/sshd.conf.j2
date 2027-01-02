@@ -1,11 +1,7 @@
 # Managed by ansible (sftp role) for user {{ sftp_username }}. Do not edit manually; changes are overwritten.
 Match User {{ sftp_username }}
-{% if sftp_chroot | bool %}
-    ChrootDirectory {{ sftp_ftp_dir }}
-    ForceCommand internal-sftp -d /
-{% else %}
-    ForceCommand internal-sftp -d {{ sftp_ftp_dir }}
-{% endif %}
+    ChrootDirectory {{ sftp_chroot_dir }}
+    ForceCommand internal-sftp -d /{{ sftp_ftp_dir_name }}
     AllowTcpForwarding no
     X11Forwarding no
     AllowAgentForwarding no
